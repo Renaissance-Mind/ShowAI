@@ -181,11 +181,11 @@
   border-radius: 50%;
 }
 .studio-tab[data-split-active] {
-  --split-tab-border: color-mix(in srgb, var(--text) 14%, var(--paper));
+  gap: 5px;
   flex: 0 1 288px;
   width: 288px;
   min-width: 196px;
-  padding: 3px 5px 7px 5px;
+  padding: 2px 5px 8px 5px;
 }
 .studio-tab[data-split-active]:not([data-pinned]) {
   padding-right: 28px;
@@ -199,7 +199,7 @@
   min-width: 0;
   height: 100%;
   padding: 0 7px;
-  border: 1px solid var(--split-tab-border);
+  border-radius: 6px;
   background: var(--paper);
   color: var(--text);
   --control-keyboard-line: inset 0 0 0 2px var(--accent);
@@ -207,7 +207,6 @@
   font-weight: 450;
   text-align: left;
   user-select: none;
-  overflow: hidden;
 }
 .studio-tab[data-split-active] > [data-split-slot][data-reorderable] {
   cursor: grab;
@@ -215,12 +214,21 @@
 }
 .studio-tab[data-split-active] > [data-split-slot="start"] {
   order: 1;
-  border-right: 0;
-  border-radius: 7px 0 0 7px;
 }
 .studio-tab[data-split-active] > [data-split-slot="end"] {
   order: 2;
-  border-radius: 0 7px 7px 0;
+}
+.studio-tab[data-split-active] > [data-split-slot="end"]::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -3px;
+  width: 1px;
+  height: 14px;
+  transform: translateY(-50%);
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--text) 16%, transparent);
+  pointer-events: none;
 }
 .studio-tab[data-split-active] > [data-split-slot]:hover {
   background: var(--hover);
