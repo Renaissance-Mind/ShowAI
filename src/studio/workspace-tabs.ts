@@ -28,12 +28,21 @@ export interface WorkspaceEntry {
   searchLibrary?: boolean;
 }
 
+export type WorkspaceSplitSide = "left" | "right" | "top" | "bottom";
+
+export interface WorkspaceSplit {
+  entry: WorkspaceEntry;
+  side: WorkspaceSplitSide;
+  ratio: number;
+}
+
 export interface WorkspaceTab {
   id: string;
   entries: WorkspaceEntry[];
   cursor: number;
   pinned?: boolean;
   assistantOpen?: boolean;
+  split?: WorkspaceSplit;
 }
 
 export interface WorkspaceTabsState {
@@ -123,6 +132,59 @@ export function addWorkspaceTab(
   };
 }
 
+export function splitWorkspaceTab(
+  state: WorkspaceTabsState,
+  entry: WorkspaceEntry,
+  side: WorkspaceSplitSide,
+  tabId = state.activeId,
+): WorkspaceTabsState {
+  const tab = state.tabs.find((item) => item.id === tabId);
+  if (!tab || entry.location.view !== "page") return state;
+  const ratio = tab.split?.ratio ?? 0.5;
+  if (tab.split?.side === side && sameEntry(tab.split.entry, entry))
+    return state;
+  return {
+    ...state,
+    tabs: state.tabs.map((item) =>
+      item.id === tabId ? { ...item, split: { entry, side, ratio } } : item,
+    ),
+  };
+}
+
+export function resizeWorkspaceSplit(
+  state: WorkspaceTabsState,
+  ratio: number,
+  tabId = state.activeId,
+): WorkspaceTabsState {
+  const tab = state.tabs.find((item) => item.id === tabId);
+  if (!tab?.split || !Number.isFinite(ratio)) return state;
+  const nextRatio = Math.max(0.2, Math.min(0.8, ratio));
+  if (tab.split.ratio === nextRatio) return state;
+  return {
+    ...state,
+    tabs: state.tabs.map((item) =>
+      item.id === tabId
+        ? { ...item, split: { ...item.split!, ratio: nextRatio } }
+        : item,
+    ),
+  };
+}
+
+export function closeWorkspaceSplit(
+  state: WorkspaceTabsState,
+  tabId = state.activeId,
+): WorkspaceTabsState {
+  if (!state.tabs.some((tab) => tab.id === tabId && tab.split)) return state;
+  return {
+    ...state,
+    tabs: state.tabs.map((tab) => {
+      if (tab.id !== tabId || !tab.split) return tab;
+      const { split: _, ...rest } = tab;
+      return rest;
+    }),
+  };
+}
+
 export function closeWorkspaceTab(state: WorkspaceTabsState, id: string) {
   const index = state.tabs.findIndex((tab) => tab.id === id);
   if (index < 0) return state;
@@ -156,7 +218,9 @@ export function pruneWorkspace(
 ): WorkspaceTabsState {
   let changed = false;
   const tabs = state.tabs.map((tab) => {
-    if (!tab.entries.some((entry) => gone(entry.location))) return tab;
+    const splitGone = !!tab.split && gone(tab.split.entry.location);
+    if (!tab.entries.some((entry) => gone(entry.location)) && !splitGone)
+      return tab;
     changed = true;
     const entries: WorkspaceEntry[] = [];
     let cursor = 0;
@@ -168,9 +232,12 @@ export function pruneWorkspace(
       else entries.push(entry);
       if (index <= tab.cursor) cursor = entries.length - 1;
     });
-    return entries.length
+    const next = entries.length
       ? { ...tab, entries, cursor }
       : { ...tab, entries: [recentEntry()], cursor: 0 };
+    if (!splitGone) return next;
+    const { split: _, ...rest } = next;
+    return rest;
   });
   return changed ? { ...state, tabs } : state;
 }
@@ -182,7 +249,9 @@ export function relocateWorkspace(
 ): WorkspaceTabsState {
   let changed = false;
   const tabs = state.tabs.map((tab) => {
-    if (!tab.entries.some((entry) => moved(entry.location))) return tab;
+    const splitMoved = !!tab.split && moved(tab.split.entry.location);
+    if (!tab.entries.some((entry) => moved(entry.location)) && !splitMoved)
+      return tab;
     changed = true;
     return {
       ...tab,
@@ -191,6 +260,17 @@ export function relocateWorkspace(
           ? { ...entry, location: { ...entry.location, projectId } }
           : entry,
       ),
+      ...(tab.split && splitMoved
+        ? {
+            split: {
+              ...tab.split,
+              entry: {
+                ...tab.split.entry,
+                location: { ...tab.split.entry.location, projectId },
+              },
+            },
+          }
+        : {}),
     };
   });
   return changed ? { ...state, tabs } : state;
@@ -238,6 +318,40 @@ export function parseWorkspaceTabs(
   ];
   const optionalId = (id: unknown) =>
     id === null || (typeof id === "string" && /^[\w-]{1,128}$/.test(id));
+  const validEntry = (entry: WorkspaceEntry) => {
+    const loc = entry?.location;
+    return !(
+      !loc ||
+      !views.includes(loc.view) ||
+      !optionalId(loc.projectId) ||
+      !optionalId(loc.folderId) ||
+      !optionalId(loc.pageId) ||
+      (loc.view === "page" && (!loc.projectId || !loc.pageId)) ||
+      (loc.view === "docs" && !loc.pageId) ||
+      (loc.view === "project" && !loc.projectId) ||
+      typeof entry.title !== "string" ||
+      (entry.icon !== undefined && typeof entry.icon !== "string") ||
+      (entry.query !== undefined &&
+        (typeof entry.query !== "string" || entry.query.length > 1000)) ||
+      (entry.searchLibrary !== undefined &&
+        typeof entry.searchLibrary !== "boolean") ||
+      !Number.isFinite(entry.scrollTop) ||
+      entry.scrollTop < 0
+    );
+  };
+  const validSplit = (split: WorkspaceTab["split"]) => {
+    if (split === undefined) return true;
+    return !!(
+      split &&
+      typeof split === "object" &&
+      ["left", "right", "top", "bottom"].includes(split.side) &&
+      Number.isFinite(split.ratio) &&
+      split.ratio >= 0.2 &&
+      split.ratio <= 0.8 &&
+      split.entry?.location.view === "page" &&
+      validEntry(split.entry)
+    );
+  };
   if (
     state.version !== 1 ||
     !Array.isArray(state.tabs) ||
@@ -259,33 +373,13 @@ export function parseWorkspaceTabs(
       (tab.pinned !== undefined && typeof tab.pinned !== "boolean") ||
       (tab.assistantOpen !== undefined &&
         typeof tab.assistantOpen !== "boolean") ||
+      !validSplit(tab.split) ||
       tab.cursor < 0 ||
       tab.cursor >= tab.entries.length
     )
       return;
     ids.add(tab.id);
-    for (const entry of tab.entries) {
-      const loc = entry?.location;
-      if (
-        !loc ||
-        !views.includes(loc.view) ||
-        !optionalId(loc.projectId) ||
-        !optionalId(loc.folderId) ||
-        !optionalId(loc.pageId) ||
-        (loc.view === "page" && (!loc.projectId || !loc.pageId)) ||
-        (loc.view === "docs" && !loc.pageId) ||
-        (loc.view === "project" && !loc.projectId) ||
-        typeof entry.title !== "string" ||
-        (entry.icon !== undefined && typeof entry.icon !== "string") ||
-        (entry.query !== undefined &&
-          (typeof entry.query !== "string" || entry.query.length > 1000)) ||
-        (entry.searchLibrary !== undefined &&
-          typeof entry.searchLibrary !== "boolean") ||
-        !Number.isFinite(entry.scrollTop) ||
-        entry.scrollTop < 0
-      )
-        return;
-    }
+    for (const entry of tab.entries) if (!validEntry(entry)) return;
   }
   if (!ids.has(state.activeId)) return;
   const tabs = singlePage
@@ -297,7 +391,11 @@ export function parseWorkspaceTabs(
   return { tabs, activeId: state.activeId };
 }
 
-const detourViews = new Set<WorkspaceView>(["templates", "components", "settings"]);
+const detourViews = new Set<WorkspaceView>([
+  "templates",
+  "components",
+  "settings",
+]);
 
 export function detourReturnOffset(tab: WorkspaceTab): number | null {
   for (let index = tab.cursor - 1; index >= 0; index--)

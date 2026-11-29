@@ -207,6 +207,218 @@ try {
   await continuous.waitFor();
   assert.equal(await continuous.count(), 1);
   assert.equal(await scene(rootId).locator(".surface-object").count(), 0);
+
+  const splitPrimaryTitle = page.locator(
+    ".studio-split-primary textarea.studio-page-heading-title:visible",
+  );
+  await splitPrimaryTitle.evaluate((element) => {
+    window.splitPrimaryTitle = element;
+  });
+  const splitReference = await api("pages:create", {
+    projectId: project.id,
+    title: "分屏参考页",
+  });
+  const splitDragged = await api("pages:create", {
+    projectId: project.id,
+    title: "分屏拖放页",
+  });
+  const splitRow = (id) =>
+    page.locator(`.studio-sidebar .studio-tree-row[data-library-id="${id}"]`);
+  const splitStage = page.locator(".studio-split-stage");
+  const splitSecondary = page.locator(".studio-split-secondary");
+  const splitSecondaryTitle = page.locator(
+    ".studio-split-secondary textarea.studio-page-heading-title",
+  );
+  const closeSplit = async () => {
+    await page.getByRole("button", { name: "关闭分屏", exact: true }).click();
+    await splitSecondary.waitFor({ state: "detached" });
+  };
+  const menuSplit = async (id, label) => {
+    await splitRow(id).locator(".studio-tree-main").click({ button: "right" });
+    await page.getByRole("menuitem", { name: label, exact: true }).click();
+    await splitSecondaryTitle.waitFor();
+  };
+  await menuSplit(splitReference.document.id, "在右侧分屏");
+  assert.equal(await splitPrimaryTitle.inputValue(), "递归内容工作页");
+  assert.equal(await splitSecondaryTitle.inputValue(), "分屏参考页");
+  assert.equal(await splitStage.getAttribute("data-side"), "right");
+  await page.reload();
+  await splitPrimaryTitle.waitFor();
+  await splitSecondaryTitle.waitFor();
+  assert.equal(await splitPrimaryTitle.inputValue(), "递归内容工作页");
+  assert.equal(await splitSecondaryTitle.inputValue(), "分屏参考页");
+  assert.equal(await splitStage.getAttribute("data-side"), "right");
+  await splitPrimaryTitle.evaluate((element) => {
+    window.splitPrimaryTitle = element;
+  });
+  await page.screenshot({ path: join(output, "split-right-restored.png") });
+  const divider = page.getByRole("separator", { name: "调整分屏比例" });
+  let dividerBox = await divider.boundingBox();
+  assert.ok(dividerBox);
+  await page.mouse.move(
+    dividerBox.x + dividerBox.width / 2,
+    dividerBox.y + dividerBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(dividerBox.x - 80, dividerBox.y + dividerBox.height / 2, {
+    steps: 8,
+  });
+  assert.notEqual(
+    await splitStage.evaluate((element) =>
+      element.style.getPropertyValue("--split-main"),
+    ),
+    "50%",
+  );
+  assert.equal(
+    await divider.getAttribute("aria-valuenow"),
+    "50",
+    "Continuous resizing paints without publishing workspace state",
+  );
+  await page.mouse.up();
+  await poll(
+    () => divider.getAttribute("aria-valuenow"),
+    (value) => Number(value) < 50,
+    "pointer resize commits the split ratio",
+  );
+  const resized = Number(await divider.getAttribute("aria-valuenow"));
+  await divider.focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(Number(await divider.getAttribute("aria-valuenow")), resized + 2);
+  await divider.dblclick();
+  assert.equal(await divider.getAttribute("aria-valuenow"), "50");
+  dividerBox = await divider.boundingBox();
+  assert.ok(dividerBox);
+  await page.mouse.move(
+    dividerBox.x + dividerBox.width / 2,
+    dividerBox.y + dividerBox.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(dividerBox.x - 45, dividerBox.y + dividerBox.height / 2, {
+    steps: 4,
+  });
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  assert.equal(await divider.getAttribute("aria-valuenow"), "50");
+  await closeSplit();
+  await menuSplit(splitReference.document.id, "在下方分屏");
+  assert.equal(await splitStage.getAttribute("data-side"), "bottom");
+  assert.equal(await divider.getAttribute("aria-orientation"), "horizontal");
+  await page.setViewportSize({ width: 720, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  const narrowSplit = await splitStage.evaluate((element) => {
+    const stage = element.getBoundingClientRect();
+    const primary = element
+      .querySelector(".studio-split-primary")
+      .getBoundingClientRect();
+    const secondary = element
+      .querySelector(".studio-split-secondary")
+      .getBoundingClientRect();
+    return {
+      fits:
+        primary.top >= stage.top &&
+        secondary.bottom <= stage.bottom + 1 &&
+        primary.height > 100 &&
+        secondary.height > 100,
+      animation: getComputedStyle(
+        element.querySelector(".studio-split-secondary"),
+      ).animationName,
+    };
+  });
+  assert.equal(narrowSplit.fits, true);
+  assert.equal(narrowSplit.animation, "none");
+  await page.screenshot({ path: join(output, "split-bottom-dark-narrow.png") });
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
+  await closeSplit();
+
+  const sidebarSplit = async (side, cancel = false) => {
+    const source = splitRow(splitDragged.document.id).locator(".studio-tree-main");
+    await source.hover();
+    const start = await source.boundingBox();
+    const bounds = await splitStage.boundingBox();
+    assert.ok(start && bounds);
+    await page.mouse.move(start.x + 70, start.y + start.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(start.x + 84, start.y + start.height / 2);
+    await page.locator(".library-drag-ghost").waitFor();
+    const point = {
+      left: { x: bounds.x + 20, y: bounds.y + bounds.height / 2 },
+      right: {
+        x: bounds.x + bounds.width - 20,
+        y: bounds.y + bounds.height / 2,
+      },
+      top: { x: bounds.x + bounds.width / 2, y: bounds.y + 20 },
+      bottom: {
+        x: bounds.x + bounds.width / 2,
+        y: bounds.y + bounds.height - 20,
+      },
+    }[side];
+    await page.mouse.move(point.x, point.y, { steps: 8 });
+    await page.locator(`.studio-split-stage[data-split-preview="${side}"]`).waitFor();
+    if (cancel) {
+      await page.keyboard.press("Escape");
+      await page.mouse.up();
+      await page.locator(".library-drag-ghost").waitFor({ state: "detached" });
+      assert.equal(await splitSecondary.count(), 0);
+      assert.equal(await splitStage.getAttribute("data-split-preview"), null);
+      return;
+    }
+    await page.mouse.up();
+    await splitSecondaryTitle.waitFor();
+    assert.equal(await splitSecondaryTitle.inputValue(), "分屏拖放页");
+    assert.equal(await splitStage.getAttribute("data-side"), side);
+    await closeSplit();
+  };
+  for (const side of ["left", "right", "top", "bottom"])
+    await sidebarSplit(side);
+  await sidebarSplit("right", true);
+
+  await splitRow(splitReference.document.id)
+    .locator(".studio-tree-main")
+    .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "在新标签页打开", exact: true }).click();
+  const splitTab = page.getByRole("tab", { name: "分屏参考页", exact: true });
+  await splitTab.waitFor();
+  await page.getByRole("tab", { name: "递归内容工作页", exact: true }).click();
+  await poll(
+    () => splitPrimaryTitle.inputValue(),
+    (value) => value === "递归内容工作页",
+    "switch back to the primary tab before dragging the other tab",
+  );
+  await splitPrimaryTitle.evaluate((element) => {
+    window.splitPrimaryTitle = element;
+  });
+  const tabBox = await splitTab.boundingBox();
+  const stageBox = await splitStage.boundingBox();
+  assert.ok(tabBox && stageBox);
+  await page.mouse.move(tabBox.x + 50, tabBox.y + tabBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(tabBox.x + 64, tabBox.y + tabBox.height / 2);
+  await page.locator(".studio-tab-drag-ghost").waitFor();
+  await page.mouse.move(
+    stageBox.x + stageBox.width - 20,
+    stageBox.y + stageBox.height / 2,
+    { steps: 8 },
+  );
+  await page.locator('.studio-split-stage[data-split-preview="right"]').waitFor();
+  await page.mouse.up();
+  await splitSecondaryTitle.waitFor();
+  assert.equal(await splitSecondaryTitle.inputValue(), "分屏参考页");
+  assert.equal(await page.getByRole("tab").count(), 2);
+  await closeSplit();
+  await page
+    .getByRole("button", { name: "关闭标签页 分屏参考页", exact: true })
+    .click();
+  await splitTab.waitFor({ state: "detached" });
+  assert.equal(
+    await page.evaluate(() => window.splitPrimaryTitle?.isConnected),
+    true,
+    "Splitting and closing must not remount the primary editor",
+  );
+  result.checks.push(
+    "Pages split from sidebar menus, sidebar drags and other tabs on all four edges; Escape cancels, divider movement paints without workspace renders, keyboard and double-click resizing work, restored splits survive reload, and dark narrow reduced-motion layouts stay usable",
+  );
+
   await continuous.locator('[data-block-id="continuous-a"]').click();
   await page.keyboard.press(
     process.platform === "darwin" ? "Meta+ArrowRight" : "End",

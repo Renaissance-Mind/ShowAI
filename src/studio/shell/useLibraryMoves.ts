@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import type { SidebarOrganization } from "../../core/model";
 import type { DesktopChange } from "../../host/protocol";
 import { orderSidebarProjects } from "../../core/sidebar-order";
@@ -30,7 +30,13 @@ import type { MenuState } from "./menus/useMenuState";
 import type { DirectoryState } from "./useDirectory";
 import type { StudioRouter } from "./useStudioRouter";
 import type { LibraryEdits } from "./useLibraryEdits";
-import { DraftHeld, operation, type PageState } from "./types";
+import {
+  DraftHeld,
+  operation,
+  type PageState,
+  type WorkspaceTabs,
+} from "./types";
+import { libraryEntry } from "../open-target";
 import {
   clientIsMac,
   entryKeyMatches,
@@ -71,6 +77,7 @@ export function useLibraryMoves({
   router: { settlePages, forgetDeleted, relocateMoved, openPage },
   edits: { updateTarget, deletionScope, deleteTarget, restoreTargetOf },
   page,
+  workspaceRef,
 }: {
   feedback: Pick<StudioFeedback, "setNotice" | "report" | "notifyWithUndo">;
   library: Pick<
@@ -118,6 +125,7 @@ export function useLibraryMoves({
     "updateTarget" | "deletionScope" | "deleteTarget" | "restoreTargetOf"
   >;
   page: PageState;
+  workspaceRef: RefObject<WorkspaceTabs>;
 }) {
   const t = useTranslator(studioMessages);
   const tn = useTranslator(navigationMessages);
@@ -564,8 +572,15 @@ export function useLibraryMoves({
     parentFor: (projectId, id) =>
       contents[projectId]?.folders.find((item) => item.id === id)?.parentId ??
       null,
-    onDrop: (drop) =>
-      sequenceLibraryInput(async () => {
+    onDrop: (drop) => {
+      if (drop.split)
+        return drop.source.kind === "page"
+          ? workspaceRef.current.openSplit(
+              libraryEntry(drop.source),
+              drop.split,
+            )
+          : false;
+      return sequenceLibraryInput(async () => {
         const home = info?.home;
         const moved = await dropLibraryItem(drop);
         if (
@@ -580,7 +595,8 @@ export function useLibraryMoves({
           showDroppedPage(home, drop.projectId, drop.parentId, drop.source.id);
         }
         return moved;
-      }),
+      });
+    },
     onStart: () => {
       setContextMenu(null);
       setProjectsMenu(null);

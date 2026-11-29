@@ -19,6 +19,9 @@ import { useSampleProject } from "./sample-project";
 import AutoHideSidebar from "./AutoHideSidebar";
 import { clickDisposition } from "./open-target";
 import WorkspaceTabs, { WorkspaceHistory } from "./WorkspaceTabs";
+import WorkspaceSplit from "./WorkspaceSplit";
+import { PageWorkspace } from "./PageWorkspace";
+import { splitViewTabId } from "./page-sessions";
 import { WorkspaceSwipeNavigation } from "./WorkspaceSwipeNavigation";
 import { clientIsMac } from "./keyboard-shortcuts";
 import { FindBar } from "./find/FindBar";
@@ -119,7 +122,8 @@ export default function Studio() {
     setRevealNode,
     catalogScrollRef,
   } = route;
-  const pageOnly = capabilities.singlePage &&
+  const pageOnly =
+    capabilities.singlePage &&
     (view === "page" || (!workspaceReady && browserSearch().has("page")));
   const appUpdate = useAppUpdate();
   const catalog = useCatalogState(route);
@@ -236,6 +240,7 @@ export default function Studio() {
     router,
     edits,
     page,
+    workspaceRef,
   });
   const { libraryDrag, beginBatchPages } = moves;
   const catalogActions = useCatalogActions({
@@ -258,6 +263,12 @@ export default function Studio() {
     workspaceRef,
   });
   const { workspace, workspaceEntry } = workbench;
+  const activeWorkspaceTab = workspace.tabs.find(
+    (tab) => tab.id === workspace.activeId,
+  )!;
+  const split = activeWorkspaceTab.split;
+  const pageVisible = view === "page" && !!page.draft;
+  const splitVisible = pageVisible && !!split;
 
   useEffect(() => {
     document.title =
@@ -338,7 +349,10 @@ export default function Studio() {
   });
   const assistantOpen = !capabilities.remote && workspace.assistantOpen;
   const changeAssistantOpen = (open: boolean) =>
-    workspace.setAssistantOpen(!capabilities.remote && open, workspace.activeId);
+    workspace.setAssistantOpen(
+      !capabilities.remote && open,
+      workspace.activeId,
+    );
   const launchedWelcome = useRef(false);
   useEffect(() => {
     if (!workspaceReady || !info || launchedWelcome.current) return;
@@ -572,22 +586,39 @@ export default function Studio() {
               onStep={(offset) => void workspace.step(offset).catch(report)}
             />
           }
-          topbar={capabilities.tabs && (
-            <WorkspaceTabs
-              tabs={workspace.tabs}
-              activeId={workspace.activeId}
-              busy={
-                workspace.switching || routing || !workspaceReady || !!dialog
-              }
-              onSelect={(id) => void workspace.select(id).catch(report)}
-              onClose={(id) => void workspace.close(id).catch(report)}
-              onAdd={() => void workspace.add().catch(report)}
-              onMove={workspace.move}
-              onSetPinned={workspace.setPinned}
-              contextItems={menuItems.workspaceTabMenuItems}
-              shortcutHint={info?.mode !== "browser"}
-            />
-          )}
+          topbar={
+            capabilities.tabs && (
+              <WorkspaceTabs
+                tabs={workspace.tabs}
+                activeId={workspace.activeId}
+                busy={
+                  workspace.switching || routing || !workspaceReady || !!dialog
+                }
+                onSelect={(id) => void workspace.select(id).catch(report)}
+                onClose={(id) => void workspace.close(id).catch(report)}
+                onAdd={() => void workspace.add().catch(report)}
+                onMove={workspace.move}
+                onSetPinned={workspace.setPinned}
+                canSplit={
+                  view === "page" &&
+                  !!page.draft &&
+                  !workspace.switching &&
+                  !routing &&
+                  workspaceReady &&
+                  !dialog
+                }
+                onSplit={(id, side) => {
+                  const tab = workspace.tabs.find((item) => item.id === id);
+                  if (tab)
+                    void workspace
+                      .openSplit(tab.entries[tab.cursor], side)
+                      .catch(report);
+                }}
+                contextItems={menuItems.workspaceTabMenuItems}
+                shortcutHint={info?.mode !== "browser"}
+              />
+            )
+          }
         >
           <AssistantWorkbench
             enabled={view === "page" && !!page.draft}
@@ -618,7 +649,11 @@ export default function Studio() {
               className={`studio-main${recordPeek.view ? " has-record-peek" : ""}`}
               id="studio-tab-panel"
               role={capabilities.tabs ? "tabpanel" : undefined}
-              aria-labelledby={capabilities.tabs ? `workspace-tab-${workspace.activeId}` : undefined}
+              aria-labelledby={
+                capabilities.tabs
+                  ? `workspace-tab-${workspace.activeId}`
+                  : undefined
+              }
             >
               {inlineAddress ? (
                 addressBar
@@ -666,27 +701,79 @@ export default function Studio() {
                   />
                 </div>
               )}
-              <StudioViews
-                feedback={feedback}
-                library={library}
-                route={route}
-                catalog={catalog}
-                catalogActions={catalogActions}
-                dialogs={dialogs}
-                menus={menus}
-                directory={directory}
-                router={router}
-                pageActions={pageActions}
-                edits={edits}
-                moves={moves}
-                rows={rows}
-                page={page}
-                commands={commands}
-                appearance={appearance}
-                recordPeek={recordPeek}
-                welcome={{ sampleProject, sampleProjectId, welcoming }}
-                assistant={assistant}
-                contentCreationDisabled={contentCreationDisabled}
+              <WorkspaceSplit
+                split={split}
+                visible={splitVisible}
+                dropEnabled={
+                  pageVisible &&
+                  !workspace.switching &&
+                  !routing &&
+                  workspaceReady &&
+                  !dialog
+                }
+                primary={
+                  <StudioViews
+                    feedback={feedback}
+                    library={library}
+                    route={route}
+                    catalog={catalog}
+                    catalogActions={catalogActions}
+                    dialogs={dialogs}
+                    menus={menus}
+                    directory={directory}
+                    router={router}
+                    pageActions={pageActions}
+                    edits={edits}
+                    moves={moves}
+                    rows={rows}
+                    page={page}
+                    commands={commands}
+                    appearance={appearance}
+                    recordPeek={recordPeek}
+                    welcome={{ sampleProject, sampleProjectId, welcoming }}
+                    assistant={assistant}
+                    contentCreationDisabled={contentCreationDisabled}
+                  />
+                }
+                secondary={
+                  <div className="studio-scroll has-page-surface">
+                    <PageWorkspace
+                      sessions={page.sessions}
+                      visible={splitVisible}
+                      viewTabId={splitViewTabId(workspace.activeId)}
+                      readOnly={syncReadOnly}
+                      revealId={null}
+                      onControlsChange={route.setEditorControls}
+                      onActiveSurfaceChange={() => {}}
+                      onRevealHandled={() => {}}
+                      linkablePages={contents}
+                      onCopyLink={(target) =>
+                        void copyPageLink(target).catch(report)
+                      }
+                      onCreateLinkedPage={createLinkedPage}
+                      onRenameLinkedPage={renameLinkedPage}
+                      onEditIcon={() => {
+                        const entry = split?.entry;
+                        const location = entry?.location;
+                        if (!entry || !location?.projectId || !location.pageId)
+                          return;
+                        void beginPageIcon({
+                          kind: "page",
+                          projectId: location.projectId,
+                          id: location.pageId,
+                          title: entry.title,
+                          icon: entry.icon,
+                          pinned: !!contents[location.projectId]?.pages.find(
+                            (item) => item.id === location.pageId,
+                          )?.favorite,
+                          parentId: location.folderId,
+                        }).catch(report);
+                      }}
+                    />
+                  </div>
+                }
+                onResize={workspace.resizeSplit}
+                onClose={() => void workspace.closeSplit().catch(report)}
               />
               {recordPeek.view && (
                 <DatabaseRecordPeek
@@ -791,5 +878,9 @@ export default function Studio() {
       </div>
     </ComponentLibraryContext.Provider>
   );
-  return <ToastContext.Provider value={toasts.show}>{workbenchView}</ToastContext.Provider>;
+  return (
+    <ToastContext.Provider value={toasts.show}>
+      {workbenchView}
+    </ToastContext.Provider>
+  );
 }

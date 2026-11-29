@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { startBrowserServer } from "../browser/server";
 import { withLibraryLock } from "../core/library-lock";
 import { serializeArtifact } from "../portable/validation.mjs";
-import { PageSessions } from "./page-sessions";
+import { PageSessions, splitViewTabId } from "./page-sessions";
 import {createResource} from "../document/containers.mjs";
 import {addNode} from "../surface/editing";
 import {createPortableInk} from "../surface/portable-ink.mjs";
@@ -308,6 +308,81 @@ describe("workspace sessions against the real loopback workbench", () => {
       expect(sessions.getSnapshot().active?.getSnapshot().draft?.id).toBe(first.document.id);
       fail = false;
       expect((await sessions.openPreview(project, second.document.id))?.session.getSnapshot().draft?.id).toBe(second.document.id);
+    });
+  });
+  describe("split page views", () => {
+    it("opens a second editable page without navigating or replacing the host", async () => {
+      await sessions.open(project, first.document.id, "host");
+      const host = sessions.getSnapshot().active!;
+      const split = (await sessions.openSplit(
+        project,
+        second.document.id,
+        "host",
+      ))!;
+      expect(split.tabId).toBe(splitViewTabId("host"));
+      expect(sessions.getSnapshot().active).toBe(host);
+      expect(sessions.getSnapshot().activeView).not.toBe(split.key);
+      split.session.edit({ title: "Edited beside the host" });
+      expect(host.getSnapshot().draft?.title).toBe("First");
+      expect(await sessions.flushAll()).toBe(true);
+      expect(await sessions.closeSplit("host")).toBe(true);
+      expect(
+        sessions.getSnapshot().views.some((view) => view.key === split.key),
+      ).toBe(false);
+      expect(sessions.getSnapshot().active).toBe(host);
+      const disk = await invoke<LoadedPage>("pages:get", {
+        projectId: project,
+        pageId: second.document.id,
+      });
+      expect(disk.document.title).toBe("Edited beside the host");
+    });
+    it("shares a same-page source and retains split edits when its host tab closes", async () => {
+      await sessions.open(project, first.document.id, "host");
+      const host = sessions.getSnapshot().active!;
+      const split = (await sessions.openSplit(
+        project,
+        first.document.id,
+        "host",
+      ))!;
+      expect(split.session).toBe(host);
+      expect(split.key).not.toBe(sessions.getSnapshot().activeView);
+      split.session.edit({ title: "Shared and retained" });
+      expect(host.getSnapshot().draft?.title).toBe("Shared and retained");
+      expect(await sessions.closeTab("host")).toBe(true);
+      expect(split.session.isDurable()).toBe(true);
+      expect(sessions.getSnapshot().views).toHaveLength(0);
+      expect(await sessions.closeResult()).toBe(true);
+    });
+    it("refreshes a split when its stored page changes", async () => {
+      await sessions.open(project, first.document.id, "host");
+      const split = (await sessions.openSplit(
+        project,
+        second.document.id,
+        "host",
+      ))!;
+      const remote = await invoke<LoadedPage>("pages:get", {
+        projectId: project,
+        pageId: second.document.id,
+      });
+      await invoke("pages:save", {
+        projectId: project,
+        pageId: second.document.id,
+        baseHash: remote.hash,
+        baseRevision: remote.revision,
+        document: { ...remote.document, title: "Changed elsewhere" },
+      });
+      sessions.invalidate({
+        type: "files",
+        home,
+        projectIds: [project],
+        pageIds: [second.document.id],
+      });
+      await expect
+        .poll(() => split.session.getSnapshot().draft?.title)
+        .toBe("Changed elsewhere");
+      expect(sessions.getSnapshot().active?.getSnapshot().draft?.id).toBe(
+        first.document.id,
+      );
     });
   });
   async function warm() {

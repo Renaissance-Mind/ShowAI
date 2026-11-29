@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   AtSign,
   Cloud,
+  Columns2,
   Copy,
   EyeOff,
   FileText,
@@ -17,6 +18,7 @@ import {
   Pencil,
   Pin,
   PinOff,
+  Rows2,
   Search,
   Trash2,
 } from "../../../ui/icons";
@@ -30,6 +32,7 @@ import navigationMessages from "../../../i18n/messages/navigation";
 import studioMessages from "../../../i18n/messages/studio";
 import { LibraryContextMenu } from "../../LibraryNavigation";
 import { clientIsMac, formatShortcut } from "../../keyboard-shortcuts";
+import { libraryEntry } from "../../open-target";
 import type { useFind } from "../../find/useFind";
 import type { StudioFeedback } from "../useStudioFeedback";
 import type { LibraryState } from "../useLibraryState";
@@ -50,6 +53,7 @@ export function LibraryItemMenu({
   route: {
     workspaceReady,
     routing,
+    view,
     selectedProject,
     setSyncRequest,
     setSettingsSection,
@@ -160,6 +164,43 @@ export function LibraryItemMenu({
                           !workspaceReady || routing || workspace.switching,
                         onSelect: action(() =>
                           openTarget(contextMenu.target, "window"),
+                        ),
+                      },
+                    ]
+                  : []),
+                ...(contextMenu.target.kind === "page" && capabilities.tabs
+                  ? [
+                      {
+                        label: t("splitRight"),
+                        icon: <Columns2 size={15} />,
+                        separatorBefore: true,
+                        disabled:
+                          view !== "page" ||
+                          !page.draft ||
+                          !workspaceReady ||
+                          routing ||
+                          workspace.switching,
+                        onSelect: action(() =>
+                          workspace.openSplit(
+                            libraryEntry(contextMenu.target),
+                            "right",
+                          ),
+                        ),
+                      },
+                      {
+                        label: t("splitDown"),
+                        icon: <Rows2 size={15} />,
+                        disabled:
+                          view !== "page" ||
+                          !page.draft ||
+                          !workspaceReady ||
+                          routing ||
+                          workspace.switching,
+                        onSelect: action(() =>
+                          workspace.openSplit(
+                            libraryEntry(contextMenu.target),
+                            "bottom",
+                          ),
                         ),
                       },
                     ]

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addWorkspaceTab,
+  closeWorkspaceSplit,
   closeWorkspaceTab,
   createWorkspace,
   currentEntry,
@@ -10,15 +11,18 @@ import {
   pruneWorkspace,
   recentEntry,
   relocateWorkspace,
+  resizeWorkspaceSplit,
   sameEntry,
   setWorkspaceAssistantOpen,
   setWorkspaceTabPinned,
+  splitWorkspaceTab,
   visitWorkspace,
   type WorkspaceEntry,
 } from "./workspace-tabs";
 import { commandKey, tabShortcut } from "../workbench/tab-shortcuts";
 import { clickDisposition, libraryEntry } from "./open-target";
 import { windowQuery } from "../workbench/window-target";
+import { splitSideAtPoint } from "./workspace-split-drop";
 
 const page = (id: string, projectId = "project-a"): WorkspaceEntry => ({
   location: { view: "page", projectId, pageId: id, folderId: null },
@@ -31,7 +35,10 @@ describe("workspace tabs", () => {
     let state = addWorkspaceTab(createWorkspace(page("one")), page("two"));
     state = visitWorkspace(state, page("three"));
     const saved = JSON.stringify({ version: 1, ...state });
-    expect(parseWorkspaceTabs(saved, true)).toEqual({ activeId: state.activeId, tabs: [state.tabs[1]] });
+    expect(parseWorkspaceTabs(saved, true)).toEqual({
+      activeId: state.activeId,
+      tabs: [state.tabs[1]],
+    });
     expect(parseWorkspaceTabs(saved)).toEqual(state);
   });
 
@@ -53,8 +60,9 @@ describe("workspace tabs", () => {
     expect(sameEntry(recent, { ...recent })).toBe(true);
     expect(sameEntry(recent, { ...recent, query: "plans" })).toBe(false);
     expect(sameEntry(recent, { ...recent, searchLibrary: false })).toBe(false);
-    expect(sameEntry({ ...recent, query: "" }, { ...recent, query: undefined }))
-      .toBe(true);
+    expect(
+      sameEntry({ ...recent, query: "" }, { ...recent, query: undefined }),
+    ).toBe(true);
     const state = visitWorkspace(createWorkspace(recent), page("page-a"));
     const bytes = JSON.stringify({ version: 1, ...state });
     expect(parseWorkspaceTabs(bytes)?.tabs[0].entries[0]).toMatchObject({
@@ -186,9 +194,9 @@ describe("workspace tabs", () => {
     ]);
     expect(pinned.tabs[1].entries).toBe(a.entries);
     expect(pinned.activeId).toBe(c.id);
-    expect(parseWorkspaceTabs(JSON.stringify({ version: 1, ...pinned }))).toEqual(
-      pinned,
-    );
+    expect(
+      parseWorkspaceTabs(JSON.stringify({ version: 1, ...pinned })),
+    ).toEqual(pinned);
     expect(setWorkspaceTabPinned(pinned, b.id, true)).toBe(pinned);
     expect(setWorkspaceTabPinned(pinned, b.id, false).tabs).toEqual([
       { ...a, pinned: true },
@@ -314,7 +322,9 @@ describe("workspace tabs", () => {
   });
 
   it("returns from templates, components and settings to the entry before the side trip", () => {
-    const view = (name: "settings" | "templates" | "components"): WorkspaceEntry => ({
+    const view = (
+      name: "settings" | "templates" | "components",
+    ): WorkspaceEntry => ({
       location: { view: name, projectId: null, folderId: null, pageId: null },
       title: name,
       scrollTop: 0,
@@ -374,6 +384,62 @@ describe("workspace tabs", () => {
     ).toEqual(state);
   });
 
+  it("keeps an independent split entry, side and bounded ratio with its tab", () => {
+    const original = createWorkspace(page("page-a"));
+    const opened = splitWorkspaceTab(original, page("page-b"), "right");
+    expect(opened.tabs[0].split).toEqual({
+      entry: page("page-b"),
+      side: "right",
+      ratio: 0.5,
+    });
+    expect(original.tabs[0].split).toBeUndefined();
+    const resized = resizeWorkspaceSplit(opened, 0.94);
+    expect(resized.tabs[0].split?.ratio).toBe(0.8);
+    expect(
+      parseWorkspaceTabs(JSON.stringify({ version: 1, ...resized })),
+    ).toEqual(resized);
+    const moved = splitWorkspaceTab(resized, page("page-c"), "top");
+    expect(moved.tabs[0].split).toMatchObject({ side: "top", ratio: 0.8 });
+    const closed = closeWorkspaceSplit(moved);
+    expect(closed.tabs[0].split).toBeUndefined();
+    expect(currentEntry(closed.tabs[0])).toEqual(page("page-a"));
+    expect(closeWorkspaceSplit(closed)).toBe(closed);
+  });
+
+  it("prunes and relocates split pages together with tab history", () => {
+    let state = splitWorkspaceTab(
+      createWorkspace(page("page-a")),
+      page("page-b"),
+      "bottom",
+    );
+    const moved = (location: WorkspaceEntry["location"]) =>
+      location.view === "page" && location.pageId === "page-b";
+    state = relocateWorkspace(state, moved, "project-c");
+    expect(state.tabs[0].split?.entry.location.projectId).toBe("project-c");
+    const pruned = pruneWorkspace(state, moved);
+    expect(pruned.tabs[0].split).toBeUndefined();
+    expect(currentEntry(pruned.tabs[0]).location.pageId).toBe("page-a");
+  });
+
+  it("rejects invalid split sessions without rejecting older sessions", () => {
+    expect(
+      parseWorkspaceTabs(
+        JSON.stringify({ version: 1, ...createWorkspace(page("page-a")) }),
+      ),
+    ).toBeDefined();
+    for (const split of [
+      { entry: page("page-b"), side: "center", ratio: 0.5 },
+      { entry: page("page-b"), side: "right", ratio: 0 },
+      { entry: recentEntry(), side: "right", ratio: 0.5 },
+    ]) {
+      const state = createWorkspace(page("page-a"));
+      Object.assign(state.tabs[0], { split });
+      expect(
+        parseWorkspaceTabs(JSON.stringify({ version: 1, ...state })),
+      ).toBeUndefined();
+    }
+  });
+
   it("restores built-in documentation pages, which belong to no project", () => {
     const doc = (pageId: string | null): WorkspaceEntry => ({
       location: { view: "docs", projectId: null, folderId: null, pageId },
@@ -414,6 +480,39 @@ describe("workspace tabs", () => {
         parseWorkspaceTabs(JSON.stringify({ version: 1, ...state })),
       ).toBeUndefined();
     }
+  });
+});
+
+describe("split drop targeting", () => {
+  const rect = {
+    left: 100,
+    right: 1100,
+    top: 80,
+    bottom: 880,
+    width: 1000,
+    height: 800,
+  };
+  it("targets all four edges and leaves the center and outside unchanged", () => {
+    expect(splitSideAtPoint(rect, 140, 480)).toBe("left");
+    expect(splitSideAtPoint(rect, 1060, 480)).toBe("right");
+    expect(splitSideAtPoint(rect, 600, 100)).toBe("top");
+    expect(splitSideAtPoint(rect, 600, 860)).toBe("bottom");
+    expect(splitSideAtPoint(rect, 600, 480)).toBeNull();
+    expect(splitSideAtPoint(rect, 20, 480)).toBeNull();
+  });
+  it("uses the nearest edge in corners and bounded zones in narrow panes", () => {
+    expect(splitSideAtPoint(rect, 110, 90)).toBe("left");
+    expect(splitSideAtPoint(rect, 1090, 80)).toBe("top");
+    const narrow = {
+      left: 0,
+      right: 240,
+      top: 0,
+      bottom: 500,
+      width: 240,
+      height: 500,
+    };
+    expect(splitSideAtPoint(narrow, 20, 250)).toBe("left");
+    expect(splitSideAtPoint(narrow, 220, 250)).toBe("right");
   });
 });
 
@@ -482,9 +581,9 @@ describe("opening library targets", () => {
       project: "project-a",
     });
     expect(windowQuery({ restoreTabs: true })).toEqual({ restore: "tabs" });
-    expect(
-      windowQuery({ projectId: "project-a", restoreTabs: true }),
-    ).toEqual({ project: "project-a" });
+    expect(windowQuery({ projectId: "project-a", restoreTabs: true })).toEqual({
+      project: "project-a",
+    });
     expect(
       windowQuery({ projectId: "project-a", folderId: "folder-a" }),
     ).toEqual({ project: "project-a", folder: "folder-a" });
@@ -517,7 +616,9 @@ describe("desktop and browser tab shortcuts", () => {
     altKey: false,
   };
   it("supports create, close and cycling, including input focus", () => {
-    expect(tabShortcut({ ...input, key: "t", metaKey: true }, true)).toBe("new");
+    expect(tabShortcut({ ...input, key: "t", metaKey: true }, true)).toBe(
+      "new",
+    );
     expect(tabShortcut({ ...input, key: "w", ctrlKey: true }, false)).toBe(
       "close",
     );

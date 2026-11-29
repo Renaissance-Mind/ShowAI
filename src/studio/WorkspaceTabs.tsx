@@ -4,12 +4,14 @@ import {
   ArrowLeft,
   ArrowRight,
   Blocks,
+  Columns2,
   Folder,
   History,
   LayoutTemplate,
   Pin,
   PinOff,
   Plus,
+  Rows2,
   Settings2,
   X,
 } from "../ui/icons";
@@ -24,11 +26,17 @@ import { isContextMenuShortcut } from "./keyboard-shortcuts";
 import {
   currentEntry,
   type WorkspaceEntry,
+  type WorkspaceSplitSide,
   type WorkspaceTabsState,
 } from "./workspace-tabs";
+import {
+  setWorkspaceSplitPreview,
+  splitSideAtPoint,
+} from "./workspace-split-drop";
 import "./workspace-tabs.css";
 import { useTranslator } from "../i18n/react";
 import sidebarMessages from "../i18n/messages/sidebar";
+import studioMessages from "../i18n/messages/studio";
 
 const duration = () =>
   matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180;
@@ -46,7 +54,11 @@ export function WorkspaceHistory({
 }) {
   const t = useTranslator(sidebarMessages);
   return (
-    <div className="studio-tab-history" role="group" aria-label={t("tabHistory")}>
+    <div
+      className="studio-tab-history"
+      role="group"
+      aria-label={t("tabHistory")}
+    >
       <button
         type="button"
         aria-label={t("back")}
@@ -78,6 +90,8 @@ export default function WorkspaceTabs({
   onAdd,
   onMove,
   onSetPinned,
+  onSplit,
+  canSplit,
   contextItems,
   shortcutHint = true,
 }: WorkspaceTabsState & {
@@ -88,9 +102,12 @@ export default function WorkspaceTabs({
   onAdd: () => void;
   onMove: (id: string, targetId: string, placement: "before" | "after") => void;
   onSetPinned: (id: string, pinned: boolean) => void;
+  onSplit: (id: string, side: WorkspaceSplitSide) => void;
+  canSplit: boolean;
   contextItems: (entry: WorkspaceEntry) => LibraryContextMenuItem[];
 }) {
   const t = useTranslator(sidebarMessages);
+  const ts = useTranslator(studioMessages);
   const list = useRef<HTMLDivElement>(null);
   const ghost = useRef<HTMLDivElement>(null);
   const restoreFocus = useRef(false);
@@ -115,6 +132,9 @@ export default function WorkspaceTabs({
     pointerId: number;
     active: boolean;
     finishing: boolean;
+    canSplit: boolean;
+    splitRect: DOMRect | null;
+    splitSide: WorkspaceSplitSide | null;
     offsetX: number;
     offsetY: number;
     width: number;
@@ -128,8 +148,8 @@ export default function WorkspaceTabs({
   const tabsMatchDrag =
     original?.length === tabs.length &&
     tabs.every((tab, index) => tab.id === original[index]);
-  const latest = useRef({ busy, onMove });
-  latest.current = { busy, onMove };
+  const latest = useRef({ busy, onMove, onSplit });
+  latest.current = { busy, onMove, onSplit };
   const suppressClick = useRef(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const [order, setOrder] = useState<string[] | null>(null);
@@ -167,6 +187,7 @@ export default function WorkspaceTabs({
     setOrder(null);
     document.body.classList.remove("studio-tab-drag-active");
     document.body.style.cursor = "";
+    setWorkspaceSplitPreview(null);
   };
   const openContextMenu = (
     tabId: string,
@@ -212,6 +233,19 @@ export default function WorkspaceTabs({
   const update = () => {
     const current = gesture.current;
     if (!current) return;
+    const side =
+      current.canSplit && current.splitRect
+        ? splitSideAtPoint(current.splitRect, current.x, current.y)
+        : null;
+    if (current.splitSide !== side) {
+      current.splitSide = side;
+      setWorkspaceSplitPreview(side);
+    }
+    if (side) {
+      preview(null);
+      document.body.style.cursor = "grabbing";
+      return;
+    }
     const next = locate(current.x, current.y);
     preview(next);
     document.body.style.cursor = next ? "grabbing" : "not-allowed";
@@ -281,6 +315,11 @@ export default function WorkspaceTabs({
         current.width = box.width;
         current.height = box.height;
         current.original = [...rects.keys()];
+        current.splitRect = current.canSplit
+          ? (document
+              .querySelector<HTMLElement>("[data-workspace-split-target]")
+              ?.getBoundingClientRect() ?? null)
+          : null;
         current.layout = new Map(
           Array.from(rects, ([id, rect]) => [
             id,
@@ -310,7 +349,12 @@ export default function WorkspaceTabs({
       current.finishing = true;
       current.x = event.clientX;
       current.y = event.clientY;
-      const target = latest.current.busy ? null : locate(current.x, current.y);
+      const side =
+        !latest.current.busy && current.canSplit && current.splitRect
+          ? splitSideAtPoint(current.splitRect, current.x, current.y)
+          : null;
+      const target =
+        latest.current.busy || side ? null : locate(current.x, current.y);
       flushSync(() => {
         preview(null);
         if (!target) return;
@@ -321,13 +365,25 @@ export default function WorkspaceTabs({
         else if (index < from)
           latest.current.onMove(current.id, target[index + 1], "before");
       });
+      if (side) latest.current.onSplit(current.id, side);
+      const ghostElement = ghost.current;
       const slot = list.current?.querySelector<HTMLElement>(
         `.studio-tab[data-tab-id="${CSS.escape(current.id)}"]`,
       );
-      if (ghost.current && slot) {
+      if (ghostElement && side) {
+        const transform = ghostElement.style.transform;
+        const animation = ghostElement.animate(
+          [
+            { transform, opacity: 0.78 },
+            { transform: `${transform} scale(0.96)`, opacity: 0 },
+          ],
+          { duration: duration(), easing: "cubic-bezier(.2,.8,.2,1)" },
+        );
+        await animation.finished.catch(() => undefined);
+      } else if (ghostElement && slot) {
         const to = slot.getBoundingClientRect();
-        const from = ghost.current.getBoundingClientRect();
-        const animation = ghost.current.animate(
+        const from = ghostElement.getBoundingClientRect();
+        const animation = ghostElement.animate(
           [
             { transform: `translate3d(${from.x}px, ${from.y}px, 0)` },
             { transform: `translate3d(${to.x}px, ${to.y}px, 0)` },
@@ -479,7 +535,10 @@ export default function WorkspaceTabs({
           const active = tab.id === activeId;
           const reorderable =
             !busy && (tab.pinned ? pinnedCount : tabs.length - pinnedCount) > 1;
-          const dragHint = reorderable ? t("tabDragHint") : undefined;
+          const splittable =
+            canSplit && !active && entry.location.view === "page";
+          const draggable = reorderable || splittable;
+          const dragHint = draggable ? t("tabDragHint") : undefined;
           return (
             <div
               key={tab.id}
@@ -492,7 +551,9 @@ export default function WorkspaceTabs({
                 event.preventDefault();
                 event.stopPropagation();
                 const anchor =
-                  event.currentTarget.querySelector<HTMLButtonElement>('button[role="tab"]');
+                  event.currentTarget.querySelector<HTMLButtonElement>(
+                    'button[role="tab"]',
+                  );
                 if (anchor)
                   openContextMenu(tab.id, anchor, {
                     x: event.clientX,
@@ -513,11 +574,11 @@ export default function WorkspaceTabs({
                 disabled={busy}
                 title={dragHint ? `${entry.title}\n${dragHint}` : entry.title}
                 aria-description={dragHint}
-                data-reorderable={reorderable || undefined}
+                data-reorderable={draggable || undefined}
                 onDragStart={(event) => event.preventDefault()}
                 onPointerDown={(event) => {
                   if (
-                    !reorderable ||
+                    !draggable ||
                     event.button !== 0 ||
                     !event.isPrimary ||
                     gesture.current
@@ -532,6 +593,9 @@ export default function WorkspaceTabs({
                     pointerId: event.pointerId,
                     active: false,
                     finishing: false,
+                    canSplit: splittable,
+                    splitRect: null,
+                    splitSide: null,
                     offsetX: 0,
                     offsetY: 0,
                     width: 0,
@@ -645,7 +709,9 @@ export default function WorkspaceTabs({
           >
             {tabIcon(draggedTab)}
             {!draggedTab.pinned && (
-              <span className="studio-tab-title">{currentEntry(draggedTab).title}</span>
+              <span className="studio-tab-title">
+                {currentEntry(draggedTab).title}
+              </span>
             )}
           </div>,
           document.body,
@@ -659,7 +725,11 @@ export default function WorkspaceTabs({
           items={[
             {
               label: t(contextTab.pinned ? "unpinTab" : "pinTab"),
-              icon: contextTab.pinned ? <PinOff size={15} /> : <Pin size={15} />,
+              icon: contextTab.pinned ? (
+                <PinOff size={15} />
+              ) : (
+                <Pin size={15} />
+              ),
               onSelect: () => {
                 onSetPinned(contextTab.id, !contextTab.pinned);
                 requestAnimationFrame(() =>
@@ -670,6 +740,20 @@ export default function WorkspaceTabs({
                 );
               },
             },
+            ...(canSplit && currentEntry(contextTab).location.view === "page"
+              ? [
+                  {
+                    label: ts("splitRight"),
+                    icon: <Columns2 size={15} />,
+                    onSelect: () => onSplit(contextTab.id, "right"),
+                  },
+                  {
+                    label: ts("splitDown"),
+                    icon: <Rows2 size={15} />,
+                    onSelect: () => onSplit(contextTab.id, "bottom"),
+                  },
+                ]
+              : []),
             ...contextItems(currentEntry(contextTab)),
             {
               label: t("closeTab"),

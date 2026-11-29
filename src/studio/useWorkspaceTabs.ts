@@ -1,8 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { antigravityWorkbench, browserSearch, codexWorkbench, isSinglePageWorkbench } from "../browser/codex-workbench";
+import {
+  antigravityWorkbench,
+  browserSearch,
+  codexWorkbench,
+  isSinglePageWorkbench,
+} from "../browser/codex-workbench";
 import {
   addWorkspaceTab,
+  closeWorkspaceSplit,
   closeWorkspaceTab,
   createWorkspace,
   currentEntry,
@@ -10,13 +16,16 @@ import {
   parseWorkspaceTabs,
   pruneWorkspace,
   relocateWorkspace,
+  resizeWorkspaceSplit,
   sameEntry,
   sameLocation,
   setWorkspaceAssistantOpen,
   setWorkspaceTabPinned,
+  splitWorkspaceTab,
   visitWorkspace,
   type WorkspaceEntry,
   type WorkspaceLocation,
+  type WorkspaceSplitSide,
   type WorkspaceTabsState,
 } from "./workspace-tabs";
 
@@ -28,6 +37,8 @@ export function useWorkspaceTabs({
   getScroll,
   onError,
   beforeClose,
+  openSplit: openSplitSession,
+  closeSplit: closeSplitSession,
 }: {
   home?: string;
   ready: boolean;
@@ -39,14 +50,26 @@ export function useWorkspaceTabs({
   getScroll: () => number;
   onError: (error: unknown) => void;
   beforeClose?: (tabId: string) => Promise<boolean>;
+  openSplit: (entry: WorkspaceEntry, tabId: string) => Promise<boolean>;
+  closeSplit: (tabId: string) => Promise<boolean>;
 }) {
   const embed = codexWorkbench();
   const dsh = window.__SHOWAI_LOCAL__?.dshWorkbench;
   const ag = antigravityWorkbench();
-  const t3Scope = window.__SHOWAI_LOCAL__?.t3Page ? ":t3:page" :
-    window.__SHOWAI_LOCAL__?.t3Workbench ? ":t3:workbench" : "";
-  const hostScope = dsh ? `:dsh:${dsh.instance}` :
-    embed ? `:codex:${embed.instance}` : ag ? (ag.global ? ":antigravity:global" : ":antigravity") : t3Scope;
+  const t3Scope = window.__SHOWAI_LOCAL__?.t3Page
+    ? ":t3:page"
+    : window.__SHOWAI_LOCAL__?.t3Workbench
+      ? ":t3:workbench"
+      : "";
+  const hostScope = dsh
+    ? `:dsh:${dsh.instance}`
+    : embed
+      ? `:codex:${embed.instance}`
+      : ag
+        ? ag.global
+          ? ":antigravity:global"
+          : ":antigravity"
+        : t3Scope;
   const storageKey = (library: string) => `showai:tabs:${library}${hostScope}`;
   const [state, setState] = useState(() => createWorkspace(entry));
   const current = useRef(state);
@@ -56,8 +79,24 @@ export function useWorkspaceTabs({
   const library = useRef<string | undefined>(undefined);
   const restored = useRef(false);
   const launch = useRef<"new" | "restored" | null>(null);
-  const latest = useRef({ entry, restore, getScroll, onError, beforeClose });
-  latest.current = { entry, restore, getScroll, onError, beforeClose };
+  const latest = useRef({
+    entry,
+    restore,
+    getScroll,
+    onError,
+    beforeClose,
+    openSplitSession,
+    closeSplitSession,
+  });
+  latest.current = {
+    entry,
+    restore,
+    getScroll,
+    onError,
+    beforeClose,
+    openSplitSession,
+    closeSplitSession,
+  };
   const readyRef = useRef(ready);
   readyRef.current = ready;
   const waiting = useRef<{ start: () => void; drop: () => void } | null>(null);
@@ -70,7 +109,8 @@ export function useWorkspaceTabs({
     try {
       const bytes = JSON.stringify({ version: 1, ...next });
       sessionStorage.setItem(storageKey(library.current), bytes);
-      if (!hostScope) localStorage.setItem(`showai:tabs:last:${library.current}`, bytes);
+      if (!hostScope)
+        localStorage.setItem(`showai:tabs:last:${library.current}`, bytes);
     } catch (error) {
       latest.current.onError(error);
     }
@@ -123,6 +163,11 @@ export function useWorkspaceTabs({
         target.id,
       );
       if (!show) return false;
+      if (
+        target.split &&
+        !(await latest.current.openSplitSession(target.split.entry, target.id))
+      )
+        return false;
       clearTimeout(busy);
       pending.current = false;
       flushSync(() => {
@@ -153,7 +198,12 @@ export function useWorkspaceTabs({
             (ag ? sessionStorage.getItem(`showai:tabs:${home}`) : null),
           isSinglePageWorkbench(),
         );
-        if (!hostScope && !saved && firstLibrary && params.get("restore") === "tabs") {
+        if (
+          !hostScope &&
+          !saved &&
+          firstLibrary &&
+          params.get("restore") === "tabs"
+        ) {
           saved = parseWorkspaceTabs(
             localStorage.getItem(`showai:tabs:last:${home}`),
           );
@@ -220,6 +270,32 @@ export function useWorkspaceTabs({
       const next = addWorkspaceTab(current.current, entry, foreground);
       if (foreground) return activate(next);
       publish(next);
+      return true;
+    });
+  const openSplit = (
+    entry: WorkspaceEntry,
+    side: WorkspaceSplitSide,
+    tabId = current.current.activeId,
+  ) =>
+    whenFree(async () => {
+      const tab = current.current.tabs.find((item) => item.id === tabId);
+      if (
+        !tab ||
+        currentEntry(tab).location.view !== "page" ||
+        entry.location.view !== "page"
+      )
+        return false;
+      rememberScroll();
+      if (!(await latest.current.openSplitSession(entry, tabId))) return false;
+      publish(splitWorkspaceTab(current.current, entry, side, tabId));
+      return true;
+    });
+  const dismissSplit = (tabId = current.current.activeId) =>
+    whenFree(async () => {
+      if (!current.current.tabs.some((tab) => tab.id === tabId && tab.split))
+        return false;
+      if (!(await latest.current.closeSplitSession(tabId))) return false;
+      publish(closeWorkspaceSplit(current.current, tabId));
       return true;
     });
   const close = (id?: string) =>
@@ -292,6 +368,12 @@ export function useWorkspaceTabs({
       if (next !== current.current) publish(next);
     },
     close,
+    openSplit,
+    closeSplit: dismissSplit,
+    resizeSplit: (ratio: number, tabId = current.current.activeId) => {
+      if (busyNow()) return;
+      publish(resizeWorkspaceSplit(current.current, ratio, tabId));
+    },
     step,
     rememberScroll,
     assistantOpen: active.assistantOpen ?? false,

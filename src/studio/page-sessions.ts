@@ -20,6 +20,9 @@ import pageSessionMessages from "../i18n/messages/pageSession";
 const t = translator(pageSessionMessages);
 const PREFETCH_TTL = 4000;
 export const PAGE_PREVIEW_TAB = "showai:record-preview";
+export const splitViewTabId = (tabId: string) => `showai:split:${tabId}`;
+export const isSplitViewTabId = (tabId: string) =>
+  tabId.startsWith("showai:split:");
 const common = translator(commonMessages);
 
 export interface PageViewSession {
@@ -65,6 +68,7 @@ export class PageSessions {
   private ticket = 0;
   private previewTicket = 0;
   private pendingPages = new Map<string, Promise<PageSession | null>>();
+  private splitTickets = new Map<string, number>();
   private disposed = false;
   private dirty = false;
   private retirementIssues: (BackgroundPageIssue & { home?: string })[] = [];
@@ -142,6 +146,7 @@ export class PageSessions {
     this.ticket++;
     this.previewTicket++;
     this.pendingPages.clear();
+    this.splitTickets.clear();
     this.home = home;
     this.publish({ active: null, activeView: null, previewView: null, views: [] });
   }
@@ -183,7 +188,11 @@ export class PageSessions {
         ) ?? 0))
     );
   }
-  private retainView(session: PageSession, tabId: string, activate = true) {
+  private retainView(
+    session: PageSession,
+    tabId: string,
+    mode: "active" | "preview" | "retained" = "active",
+  ) {
     const state = session.getSnapshot();
     const key = JSON.stringify([tabId, state.projectId, state.draft?.id]);
     const existing = this.viewStates.get(key);
@@ -219,9 +228,13 @@ export class PageSessions {
       if (index < 0) break;
       views.splice(index, 1);
     }
-    this.publish(activate
-      ? { active: session, activeView: key, views }
-      : { previewView: key, views });
+    this.publish(
+      mode === "active"
+        ? { active: session, activeView: key, views }
+        : mode === "preview"
+          ? { previewView: key, views }
+          : { views },
+    );
     const retainedBytes = () =>
       [...this.viewStates.values()].reduce(
         (bytes, item) =>
@@ -379,7 +392,7 @@ export class PageSessions {
     if (ticket !== this.previewTicket) return null;
     const target = await this.loadPage(projectId, pageId);
     if (!target || ticket !== this.previewTicket || home !== this.home || host !== this.snapshot.activeView) return null;
-    const view = this.retainView(target, PAGE_PREVIEW_TAB, false);
+    const view = this.retainView(target, PAGE_PREVIEW_TAB, "preview");
     if (this.stale.has(target)) void this.refresh(target);
     return view;
   }
@@ -390,6 +403,62 @@ export class PageSessions {
     if (ticket !== this.previewTicket) return false;
     this.tabViews.delete(PAGE_PREVIEW_TAB);
     if (this.snapshot.previewView) this.publish({ previewView: null });
+    return true;
+  }
+  async openSplit(
+    projectId: string,
+    pageId: string,
+    tabId: string,
+  ): Promise<PageViewSession | null> {
+    if (!this.home) {
+      const info = await this.options.invoke<{ home: string }>("app:info");
+      this.setHome(info.home);
+    }
+    const home = this.home;
+    const splitId = splitViewTabId(tabId);
+    const ticket = (this.splitTickets.get(tabId) ?? 0) + 1;
+    this.splitTickets.set(tabId, ticket);
+    this.retirementIssues = this.retirementIssues.filter(
+      (issue) => issue.pageId !== pageId || issue.projectId !== projectId,
+    );
+    const target = await this.loadPage(projectId, pageId);
+    if (
+      !target ||
+      home !== this.home ||
+      this.splitTickets.get(tabId) !== ticket
+    )
+      return null;
+    const previous = this.snapshot.views.find((view) => view.tabId === splitId);
+    if (previous?.session === target) {
+      if (this.stale.has(target)) void this.refresh(target);
+      return previous;
+    }
+    if (previous && !(await previous.session.leave())) return null;
+    if (
+      home !== this.home ||
+      this.splitTickets.get(tabId) !== ticket
+    )
+      return null;
+    const view = this.retainView(target, splitId, "retained");
+    if (this.stale.has(target)) void this.refresh(target);
+    return view;
+  }
+  async closeSplit(tabId: string): Promise<boolean> {
+    const splitId = splitViewTabId(tabId);
+    const ticket = (this.splitTickets.get(tabId) ?? 0) + 1;
+    this.splitTickets.set(tabId, ticket);
+    const previous = this.snapshot.views.find((view) => view.tabId === splitId);
+    if (!previous) return true;
+    if (!(await previous.session.leave())) return false;
+    if (this.splitTickets.get(tabId) !== ticket) return false;
+    const current = this.snapshot.views.find((view) => view.tabId === splitId);
+    if (current?.key !== previous.key) return true;
+    this.viewStates.delete(previous.key);
+    this.tabViews.delete(splitId);
+    this.publish({
+      views: this.snapshot.views.filter((view) => view.key !== previous.key),
+    });
+    this.trimDocuments();
     return true;
   }
   async prepare(
@@ -623,7 +692,14 @@ export class PageSessions {
     if (this.refreshTimer) return;
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = undefined;
-      const visible = new Set([this.snapshot.active, this.snapshot.views.find((view) => view.key === this.snapshot.previewView)?.session]);
+      const visible = new Set([
+        this.snapshot.active,
+        this.snapshot.views.find((view) => view.key === this.snapshot.previewView)
+          ?.session,
+        ...this.snapshot.views
+          .filter((view) => isSplitViewTabId(view.tabId))
+          .map((view) => view.session),
+      ]);
       for (const session of visible)
         if (session && this.stale.has(session)) void this.refresh(session);
     }, 40);
@@ -631,19 +707,22 @@ export class PageSessions {
   async closeTab(tabId: string) {
     const host = this.snapshot.views.find((view) => view.key === this.snapshot.activeView);
     if (host?.tabId === tabId && !(await this.closePreview())) return false;
-    const closing = this.snapshot.views.filter((view) => view.tabId === tabId);
+    this.splitTickets.set(tabId, (this.splitTickets.get(tabId) ?? 0) + 1);
+    const splitId = splitViewTabId(tabId);
+    const owned = (view: PageViewSession) =>
+      view.tabId === tabId || view.tabId === splitId;
+    const closing = this.snapshot.views.filter(owned);
     if (
       !(await Promise.all(closing.map((view) => view.session.leave()))).every(
         Boolean,
       )
     )
       return false;
-    this.publish({
-      views: this.snapshot.views.filter((view) => view.tabId !== tabId),
-    });
+    this.publish({ views: this.snapshot.views.filter((view) => !owned(view)) });
     for (const [key, view] of this.viewStates)
-      if (view.tabId === tabId) this.viewStates.delete(key);
+      if (owned(view)) this.viewStates.delete(key);
     this.tabViews.delete(tabId);
+    this.tabViews.delete(splitId);
     return true;
   }
   isDirty() {

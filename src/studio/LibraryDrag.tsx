@@ -11,6 +11,11 @@ import type { LibraryTarget } from "./LibraryNavigation";
 import { LibraryDragPreview } from "./LibraryDragPreview";
 import { translator } from "../i18n";
 import sidebarMessages from "../i18n/messages/sidebar";
+import type { WorkspaceSplitSide } from "./workspace-tabs";
+import {
+  setWorkspaceSplitPreview,
+  splitSideAtPoint,
+} from "./workspace-split-drop";
 
 const t = translator(sidebarMessages);
 
@@ -21,11 +26,12 @@ export interface LibraryDrop {
   sectionId?: string;
   relativeId?: string;
   placement?: "before" | "after";
+  split?: WorkspaceSplitSide;
 }
 interface Destination {
   element: HTMLElement;
   key: string;
-  position: "before" | "after" | "inside";
+  position: "before" | "after" | "inside" | "split";
   drop: LibraryDrop;
 }
 type RowBinding = {
@@ -61,6 +67,7 @@ export function useLibraryDragController(options: {
     active: boolean;
     sidebar: HTMLElement;
     element: HTMLElement;
+    splitRect: DOMRect | null;
   } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const visual = useRef<LibraryDragPreview | null>(null);
@@ -92,6 +99,7 @@ export function useLibraryDragController(options: {
       finishing.current = false;
       document.body.classList.remove("library-drag-active");
       document.body.style.cursor = "";
+      setWorkspaceSplitPreview(null);
     };
     const locate = (): {
       destination: Destination | null;
@@ -114,6 +122,22 @@ export function useLibraryDragController(options: {
         };
       }
       const hit = document.elementFromPoint(point.x, point.y);
+      const splitTarget =
+        item.kind === "page"
+          ? hit?.closest<HTMLElement>("[data-workspace-split-target]")
+          : null;
+      if (splitTarget && current.splitRect) {
+        const side = splitSideAtPoint(current.splitRect, point.x, point.y);
+        if (side)
+          return {
+            destination: {
+              element: splitTarget,
+              key: `split:${side}`,
+              position: "split",
+              drop: { source: item, split: side },
+            },
+          };
+      }
       if (!hit || !current.sidebar.contains(hit)) return { destination: null };
       const element =
         visual.current?.hit(point.x, point.y) ??
@@ -216,9 +240,17 @@ export function useLibraryDragController(options: {
         return;
       }
       const { destination: next, expand } = locate();
+      const previousSide =
+        destination.current?.position === "split"
+          ? destination.current.drop.split
+          : null;
+      const nextSide = next?.position === "split" ? next.drop.split : null;
       destination.current = next;
-      if (next) visual.current?.project(next.element, next.position);
+      if (next && next.position !== "split")
+        visual.current?.project(next.element, next.position);
       else visual.current?.restorePosition();
+      if (previousSide !== nextSide)
+        setWorkspaceSplitPreview(nextSide ?? null);
       document.body.style.cursor = next ? "grabbing" : "not-allowed";
       if (next?.position === "inside" && expand) {
         if (expansion?.key !== next.key) {
@@ -276,6 +308,12 @@ export function useLibraryDragController(options: {
           current.y,
           current.source,
         );
+        current.splitRect =
+          current.source.kind === "page"
+            ? (document
+                .querySelector<HTMLElement>("[data-workspace-split-target]")
+                ?.getBoundingClientRect() ?? null)
+            : null;
         latest.current.onStart();
         setDragging(current.source.id);
         document.body.classList.add("library-drag-active");
@@ -298,8 +336,9 @@ export function useLibraryDragController(options: {
       cancelAnimationFrame(frame);
       clearExpansion();
       visual.current?.move(point);
-      if (next) visual.current?.project(next.element, next.position);
-      if (!next) visual.current?.restorePosition();
+      if (next && next.position !== "split")
+        visual.current?.project(next.element, next.position);
+      if (!next || next.position === "split") visual.current?.restorePosition();
       await visual.current?.settle();
       if (gesture.current !== current) return;
       if (next && visual.current?.overFolderCard) {
@@ -381,6 +420,7 @@ export function useLibraryDragController(options: {
             active: false,
             sidebar,
             element: event.currentTarget,
+            splitRect: null,
           };
         },
       } as HTMLAttributes<HTMLDivElement>;

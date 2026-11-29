@@ -23,7 +23,8 @@ export default defineMessages("studio", {
     projectRoot: "项目根目录",
     pagesMoved: "已移动 {count} 项",
     pagesDeleted: "已删除 {count} 项",
-    batchPageFailed: "已完成 {completed} 项，剩余 {remaining} 项未完成：{error}",
+    batchPageFailed:
+      "已完成 {completed} 项，剩余 {remaining} 项未完成：{error}",
     folderMissing: "这个文件夹已不存在。",
     directoryView: "视图",
     directorySort: "排序",
@@ -148,6 +149,12 @@ export default defineMessages("studio", {
     ctrlClick: "Ctrl 点击",
     shiftClick: "⇧ 点击",
     openInNewWindow: "在新窗口打开",
+    splitRight: "在右侧分屏",
+    splitDown: "在下方分屏",
+    closeSplit: "关闭分屏",
+    resizeSplit: "调整分屏比例",
+    resetSplit: "双击恢复等分",
+    splitPane: "分屏：{title}",
     setIcon: "设置图标…",
     pin: "置顶",
     unpin: "取消置顶",
@@ -251,7 +258,8 @@ export default defineMessages("studio", {
     movePages: "Move selected items",
     deletePages: "Delete selected items",
     deletePagesConfirm: "Delete the {count} selected items?",
-    deleteFoldersNote: "The selected folders ({count}) are deleted with their contents.",
+    deleteFoldersNote:
+      "The selected folders ({count}) are deleted with their contents.",
     movePagesDescription: "Move the {count} selected items to:",
     moveFoldersNote: "Folders can only move within the current project.",
     targetProject: "Destination project",
@@ -259,7 +267,8 @@ export default defineMessages("studio", {
     projectRoot: "Project root",
     pagesMoved: "Moved {count} items",
     pagesDeleted: "Deleted {count} items",
-    batchPageFailed: "Completed {completed} items; {remaining} items remain: {error}",
+    batchPageFailed:
+      "Completed {completed} items; {remaining} items remain: {error}",
 
     "scope.builtin": "Built-in",
     "scope.global": "Global",
@@ -279,7 +288,8 @@ export default defineMessages("studio", {
     siteExportedRemote:
       "Site exported. Components load online from their pinned published versions.",
     siteExportedBundled: "Site exported with all required components bundled.",
-    siteExportedMixed: "Site exported. Published components load online. The rest are bundled.",
+    siteExportedMixed:
+      "Site exported. Published components load online. The rest are bundled.",
     "create.folder": "Folder",
     "create.page": "Page",
     "create.board": "Board",
@@ -330,13 +340,15 @@ export default defineMessages("studio", {
     "searchScope.library": "Entire library",
     newProject: "New project",
     revealProjectFolder: "Open project folder",
-    linkedPageRenameBlocked: "The page has unsaved changes and was not renamed.",
+    linkedPageRenameBlocked:
+      "The page has unsaved changes and was not renamed.",
     exportSite: "Export site",
     folderActions: "Folder actions",
     componentProjectLabel: "Project:",
     allProjects: "All projects",
     revealPageFile: "Show page file",
-    retireIssueTitle: "Ink or edit history was not written when “{title}” closed",
+    retireIssueTitle:
+      "Ink or edit history was not written when “{title}” closed",
     retireIssueBody:
       "Open the page again to check for a kept local draft and restore it. Reason: {error}",
     openPageAgain: "Open page again",
@@ -381,7 +393,8 @@ export default defineMessages("studio", {
     siteExportMode: "Site export options",
     exportOffline: "Offline site · bundle components",
     exportOnline: "Online site",
-    exportOnlineSiteDetail: "Link verified releases and bundle the remaining components",
+    exportOnlineSiteDetail:
+      "Link verified releases and bundle the remaining components",
     projectListActions: "Project list actions",
     newGroup: "New group",
     groupActions: "Group actions for {name}",
@@ -393,6 +406,12 @@ export default defineMessages("studio", {
     ctrlClick: "Ctrl-click",
     shiftClick: "⇧-click",
     openInNewWindow: "Open in new window",
+    splitRight: "Split to the right",
+    splitDown: "Split below",
+    closeSplit: "Close split view",
+    resizeSplit: "Resize split panes",
+    resetSplit: "Double-click to reset to equal sizes",
+    splitPane: "Split view: {title}",
     setIcon: "Set icon…",
     pin: "Pin",
     unpin: "Unpin",
@@ -411,19 +430,26 @@ export default defineMessages("studio", {
     "exportGroup.advanced": "Advanced",
     exportHtml: "HTML page",
     exportPdf: "PDF",
-    printTabBlocked: "The browser blocked the print page. Allow pop-ups for this site and try again.",
-    exportHtmlDetail: "One file that opens offline with the page layout and interactions",
+    printTabBlocked:
+      "The browser blocked the print page. Allow pop-ups for this site and try again.",
+    exportHtmlDetail:
+      "One file that opens offline with the page layout and interactions",
     exportReadingShort: "Reading page",
     exportReadingDetail: "A single column in reading order, suited to phones",
     exportSnippetShort: "Chat snippet",
-    exportSnippetDetail: "An HTML snippet to embed in a chat or another web page",
-    copyPageReferenceDetail: "Copy a reference to this page for an Agent outside ShowAI",
+    exportSnippetDetail:
+      "An HTML snippet to embed in a chat or another web page",
+    copyPageReferenceDetail:
+      "Copy a reference to this page for an Agent outside ShowAI",
     copyPageLinkDetail: "Paste it as a link on another page to jump here",
     linkCopied: "Link copied",
     exportOnlinePageShort: "Online page",
-    exportOnlinePageDetail: "A smaller file that loads the reader online when opened",
-    exportWithPublishedDetail: "Components load online from their pinned published versions; they must be published",
-    downloadSourceDetail: "The ShowAI page source, which another library can import",
+    exportOnlinePageDetail:
+      "A smaller file that loads the reader online when opened",
+    exportWithPublishedDetail:
+      "Components load online from their pinned published versions; they must be published",
+    downloadSourceDetail:
+      "The ShowAI page source, which another library can import",
     iconKeptInDraft:
       "The icon is kept in the local draft. Resolve the page's save error or conflict.",
     libraryUpgraded: "Library upgraded. Original files are kept.",

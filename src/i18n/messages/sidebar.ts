@@ -9,7 +9,7 @@ export default defineMessages("sidebar", {
     resizeSidebar: "调整侧栏宽度",
     widthPixels: "{width} 像素",
     showNavigation: "显示侧栏",
-    dragHint: "拖动调整顺序，拖到项目或文件夹中移动页面",
+    dragHint: "拖动调整顺序，拖到项目或文件夹中移动页面，拖到页面边缘分屏",
     newFolder: "新文件夹",
     untitledProject: "未命名项目",
     collapseItem: "收起{title}",
@@ -49,7 +49,8 @@ export default defineMessages("sidebar", {
     back: "后退",
     forward: "前进",
     workspaceTabs: "工作区标签页",
-    tabDragHint: "拖动调整顺序，或按 Alt+Shift+左右方向键移动标签页",
+    tabDragHint:
+      "拖动调整顺序或拖到页面边缘分屏，按 Alt+Shift+左右方向键移动标签页",
     pinTab: "固定标签页",
     unpinTab: "取消固定标签页",
     closeTabNamed: "关闭标签页 {title}",
@@ -65,7 +66,8 @@ export default defineMessages("sidebar", {
     resizeSidebar: "Resize sidebar",
     widthPixels: "{width} pixels",
     showNavigation: "Show sidebar",
-    dragHint: "Drag to reorder, or drop on a project or folder to move pages",
+    dragHint:
+      "Drag to reorder, drop on a project or folder to move pages, or drag to a page edge to split",
     newFolder: "New folder",
     untitledProject: "Untitled project",
     collapseItem: "Collapse {title}",
@@ -106,7 +108,7 @@ export default defineMessages("sidebar", {
     forward: "Forward",
     workspaceTabs: "Workspace tabs",
     tabDragHint:
-      "Drag to reorder, or press Alt+Shift+Left/Right to move this tab",
+      "Drag to reorder or split at a page edge, or press Alt+Shift+Left/Right to move this tab",
     pinTab: "Pin tab",
     unpinTab: "Unpin tab",
     closeTabNamed: "Close tab {title}",

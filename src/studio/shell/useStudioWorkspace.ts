@@ -157,6 +157,12 @@ export function useStudioWorkspace({
     getScroll: () => catalogScrollRef.current?.scrollTop ?? 0,
     onError: report,
     beforeClose: (tabId) => page.sessions.closeTab(tabId),
+    openSplit: async (entry, tabId) => {
+      const { projectId, pageId } = entry.location;
+      if (!projectId || !pageId) return false;
+      return !!(await page.sessions.openSplit(projectId, pageId, tabId));
+    },
+    closeSplit: (tabId) => page.sessions.closeSplit(tabId),
     restore: async (entry, tabId) => {
       const target = entry.location;
       const show =

@@ -27,7 +27,7 @@ import { EditorViewScope } from "../editor/view-scope";
 import SurfaceEditor from "../surface/SurfaceEditor";
 import type { EditorControls } from "../surface/EditorControls";
 import type { PageSessions, PageViewSession } from "./page-sessions";
-import { PAGE_PREVIEW_TAB } from "./page-sessions";
+import { isSplitViewTabId, PAGE_PREVIEW_TAB } from "./page-sessions";
 import PageHeading from "./PageHeading";
 import PageBacklinks from "./PageBacklinks";
 import { PageReferenceContext } from "../components/page-references";
@@ -305,6 +305,7 @@ export function PageWorkspace({
   revealId,
   linkablePages,
   preview = false,
+  viewTabId,
   recordPeek,
   headerAddon,
   ...callbacks
@@ -312,6 +313,7 @@ export function PageWorkspace({
   sessions: PageSessions;
   visible: boolean;
   preview?: boolean;
+  viewTabId?: string;
 } & Omit<React.ComponentProps<typeof PageContent>, "view">) {
   const workspace = useSyncExternalStore(
     sessions.subscribe,
@@ -364,15 +366,18 @@ export function PageWorkspace({
       : undefined,
   }));
   return workspace.views
-    .filter((view) =>
-      preview
-        ? view.key === workspace.previewView
-        : view.tabId !== PAGE_PREVIEW_TAB,
-    )
+    .filter((view) => {
+      if (viewTabId) return view.tabId === viewTabId;
+      if (preview) return view.key === workspace.previewView;
+      return view.tabId !== PAGE_PREVIEW_TAB && !isSplitViewTabId(view.tabId);
+    })
     .map((view) => {
       const active =
         visible &&
-        view.key === (preview ? workspace.previewView : workspace.activeView);
+        (viewTabId
+          ? true
+          : view.key ===
+            (preview ? workspace.previewView : workspace.activeView));
       return (
         <PageView
           key={`${view.key}:${view.session.id}:${view.session.getSnapshot().renderVersion}:${view.session.getSnapshot().draft?.id}`}
