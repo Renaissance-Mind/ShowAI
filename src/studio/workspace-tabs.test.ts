@@ -492,17 +492,24 @@ describe("split drop targeting", () => {
     width: 1000,
     height: 800,
   };
-  it("targets all four edges and leaves the center and outside unchanged", () => {
+  it("covers the full page area by position and leaves outside unchanged", () => {
     expect(splitSideAtPoint(rect, 140, 480)).toBe("left");
+    expect(splitSideAtPoint(rect, 420, 480)).toBe("left");
     expect(splitSideAtPoint(rect, 1060, 480)).toBe("right");
+    expect(splitSideAtPoint(rect, 780, 480)).toBe("right");
+    expect(splitSideAtPoint(rect, 600, 480)).toBe("right");
     expect(splitSideAtPoint(rect, 600, 100)).toBe("top");
+    expect(splitSideAtPoint(rect, 600, 260)).toBe("top");
     expect(splitSideAtPoint(rect, 600, 860)).toBe("bottom");
-    expect(splitSideAtPoint(rect, 600, 480)).toBeNull();
+    expect(splitSideAtPoint(rect, 600, 700)).toBe("bottom");
     expect(splitSideAtPoint(rect, 20, 480)).toBeNull();
+    expect(splitSideAtPoint(rect, 600, 40)).toBeNull();
   });
-  it("uses the nearest edge in corners and bounded zones in narrow panes", () => {
+  it("uses normalized edge proximity in corners and narrow panes", () => {
     expect(splitSideAtPoint(rect, 110, 90)).toBe("left");
     expect(splitSideAtPoint(rect, 1090, 80)).toBe("top");
+    expect(splitSideAtPoint(rect, 850, 200)).toBe("top");
+    expect(splitSideAtPoint(rect, 900, 280)).toBe("right");
     const narrow = {
       left: 0,
       right: 240,
@@ -513,6 +520,8 @@ describe("split drop targeting", () => {
     };
     expect(splitSideAtPoint(narrow, 20, 250)).toBe("left");
     expect(splitSideAtPoint(narrow, 220, 250)).toBe("right");
+    expect(splitSideAtPoint(narrow, 120, 130)).toBe("top");
+    expect(splitSideAtPoint(narrow, 120, 380)).toBe("bottom");
   });
 });
 

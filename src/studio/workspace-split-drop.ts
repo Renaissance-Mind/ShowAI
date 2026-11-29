@@ -10,21 +10,24 @@ export function splitSideAtPoint(
   x: number,
   y: number,
 ): WorkspaceSplitSide | null {
-  if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom)
+  if (
+    rect.width <= 0 ||
+    rect.height <= 0 ||
+    x < rect.left ||
+    x > rect.right ||
+    y < rect.top ||
+    y > rect.bottom
+  )
     return null;
-  const horizontal = Math.max(56, Math.min(180, rect.width * 0.24));
-  const vertical = Math.max(56, Math.min(150, rect.height * 0.24));
-  const candidates: [WorkspaceSplitSide, number, number][] = [
-    ["left", x - rect.left, horizontal],
-    ["right", rect.right - x, horizontal],
-    ["top", y - rect.top, vertical],
-    ["bottom", rect.bottom - y, vertical],
-  ];
-  return (
-    candidates
-      .filter(([, distance, threshold]) => distance <= threshold)
-      .sort((a, b) => a[1] - b[1])[0]?.[0] ?? null
-  );
+  const nxLeft = (x - rect.left) / rect.width;
+  const nxRight = (rect.right - x) / rect.width;
+  const nyTop = (y - rect.top) / rect.height;
+  const nyBottom = (rect.bottom - y) / rect.height;
+  const horizontal = Math.min(nxLeft, nxRight);
+  const vertical = Math.min(nyTop, nyBottom);
+  if (vertical <= 0.28 && vertical < horizontal)
+    return nyTop <= nyBottom ? "top" : "bottom";
+  return nxLeft < nxRight ? "left" : "right";
 }
 
 export function setWorkspaceSplitPreview(side: WorkspaceSplitSide | null) {

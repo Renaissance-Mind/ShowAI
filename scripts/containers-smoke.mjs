@@ -433,6 +433,7 @@ try {
       await page.locator(".library-drag-ghost").waitFor({ state: "detached" });
       assert.equal(await splitSecondary.count(), 0);
       assert.equal(await splitStage.getAttribute("data-split-preview"), null);
+      await page.waitForTimeout(300);
       return;
     }
     await page.mouse.up();
@@ -490,7 +491,7 @@ try {
   await page.mouse.move(tabBox.x + 64, tabBox.y + tabBox.height / 2);
   await page.locator(".studio-tab-drag-ghost").waitFor();
   await page.mouse.move(
-    stageBox.x + stageBox.width - 20,
+    stageBox.x + stageBox.width * 0.68,
     stageBox.y + stageBox.height / 2,
     { steps: 8 },
   );
