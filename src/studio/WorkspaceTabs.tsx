@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
   ArrowLeft,
@@ -546,14 +552,47 @@ export default function WorkspaceTabs({
             canSplit && !active && entry.location.view === "page";
           const draggable = reorderable || splittable;
           const dragHint = draggable ? t("tabDragHint") : undefined;
+          const activeSplit = active ? split : undefined;
+          const reversedSplit =
+            activeSplit?.side === "left" || activeSplit?.side === "top";
+          const startDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
+            if (
+              !draggable ||
+              event.button !== 0 ||
+              !event.isPrimary ||
+              gesture.current
+            )
+              return;
+            gesture.current = {
+              id: tab.id,
+              x: event.clientX,
+              y: event.clientY,
+              startX: event.clientX,
+              startY: event.clientY,
+              pointerId: event.pointerId,
+              active: false,
+              finishing: false,
+              canSplit: splittable,
+              splitRect: null,
+              splitSide: null,
+              offsetX: 0,
+              offsetY: 0,
+              width: 0,
+              height: 0,
+              firstIndex: tab.pinned ? 0 : pinnedCount,
+              lastIndex: tab.pinned ? pinnedCount - 1 : tabs.length - 1,
+              original: [],
+              layout: new Map(),
+            };
+          };
           return (
             <div
               key={tab.id}
               className="studio-tab"
               data-active={active || undefined}
               data-pinned={tab.pinned || undefined}
-              data-split-active={active && split ? "" : undefined}
-              data-split-side={active ? split?.side : undefined}
+              data-split-active={activeSplit ? "" : undefined}
+              data-split-side={activeSplit?.side}
               data-tab-id={tab.id}
               data-dragging={dragging === tab.id || undefined}
               onContextMenu={(event) => {
@@ -577,47 +616,23 @@ export default function WorkspaceTabs({
                 id={`workspace-tab-${tab.id}`}
                 aria-selected={active}
                 aria-controls="studio-tab-panel"
-                aria-label={tab.pinned ? entry.title : undefined}
+                aria-label={
+                  tab.pinned && !activeSplit ? entry.title : undefined
+                }
                 aria-haspopup="menu"
                 tabIndex={active ? 0 : -1}
                 disabled={busy}
                 title={dragHint ? `${entry.title}\n${dragHint}` : entry.title}
                 aria-description={dragHint}
                 data-reorderable={draggable || undefined}
+                data-split-slot={
+                  activeSplit ? (reversedSplit ? "end" : "start") : undefined
+                }
                 data-pane-focused={
-                  active && split && focusedPane === "primary" ? "" : undefined
+                  activeSplit && focusedPane === "primary" ? "" : undefined
                 }
                 onDragStart={(event) => event.preventDefault()}
-                onPointerDown={(event) => {
-                  if (
-                    !draggable ||
-                    event.button !== 0 ||
-                    !event.isPrimary ||
-                    gesture.current
-                  )
-                    return;
-                  gesture.current = {
-                    id: tab.id,
-                    x: event.clientX,
-                    y: event.clientY,
-                    startX: event.clientX,
-                    startY: event.clientY,
-                    pointerId: event.pointerId,
-                    active: false,
-                    finishing: false,
-                    canSplit: splittable,
-                    splitRect: null,
-                    splitSide: null,
-                    offsetX: 0,
-                    offsetY: 0,
-                    width: 0,
-                    height: 0,
-                    firstIndex: tab.pinned ? 0 : pinnedCount,
-                    lastIndex: tab.pinned ? pinnedCount - 1 : tabs.length - 1,
-                    original: [],
-                    layout: new Map(),
-                  };
-                }}
+                onPointerDown={startDrag}
                 onClick={() => {
                   restoreFocus.current = true;
                   onFocusPane("primary");
@@ -673,29 +688,43 @@ export default function WorkspaceTabs({
                 }}
               >
                 {tabIcon(tab)}
-                {!tab.pinned && (
+                {(!tab.pinned || activeSplit) && (
                   <span className="studio-tab-title">{entry.title}</span>
                 )}
               </button>
-              {active && split && (
+              {activeSplit && (
                 <button
                   type="button"
                   className="studio-tab-split-peer"
+                  data-reorderable={reorderable || undefined}
+                  data-split-slot={reversedSplit ? "start" : "end"}
                   data-pane-focused={
                     focusedPane === "secondary" ? "" : undefined
                   }
                   tabIndex={-1}
-                  aria-label={ts("splitPane", { title: split.entry.title })}
-                  title={split.entry.title}
+                  disabled={busy}
+                  aria-label={ts("splitPane", {
+                    title: activeSplit.entry.title,
+                  })}
+                  title={
+                    dragHint
+                      ? `${activeSplit.entry.title}\n${dragHint}`
+                      : activeSplit.entry.title
+                  }
+                  onDragStart={(event) => event.preventDefault()}
+                  onPointerDown={startDrag}
                   onClick={() => onFocusPane("secondary")}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) {
+                      event.preventDefault();
+                      onClose(tab.id);
+                    }
+                  }}
                 >
-                  <PageIcon value={split.entry.icon} size={15} />
-                  <span className="studio-tab-title">{split.entry.title}</span>
-                  {split.side === "left" || split.side === "right" ? (
-                    <Columns2 size={12} />
-                  ) : (
-                    <Rows2 size={12} />
-                  )}
+                  <PageIcon value={activeSplit.entry.icon} size={15} />
+                  <span className="studio-tab-title">
+                    {activeSplit.entry.title}
+                  </span>
                 </button>
               )}
               {!tab.pinned && (

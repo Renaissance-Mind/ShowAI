@@ -247,6 +247,60 @@ try {
     await page.locator(".studio-tab[data-split-active] .studio-tab-split-peer").count(),
     1,
   );
+  const readSplitTabHalves = () =>
+    page.locator(".studio-tab[data-split-active]").evaluate((tab) => {
+      const primary = tab.querySelector('[role="tab"]');
+      const peer = tab.querySelector(".studio-tab-split-peer");
+      const tabRect = tab.getBoundingClientRect();
+      const describe = (element) => {
+        const rect = element.getBoundingClientRect();
+        const style = getComputedStyle(element);
+        return {
+          left: Math.round(rect.left),
+          top: Math.round(rect.top),
+          bottom: Math.round(rect.bottom),
+          height: Math.round(rect.height),
+          background: style.backgroundColor,
+          color: style.color,
+          focused: element.hasAttribute("data-pane-focused"),
+        };
+      };
+      return {
+        tabHeight: Math.round(tabRect.height),
+        primary: describe(primary),
+        peer: describe(peer),
+      };
+    });
+  const secondaryFocusedTab = await poll(
+    readSplitTabHalves,
+    (state) =>
+      !state.primary.focused &&
+      state.peer.focused &&
+      state.primary.background === "rgb(247, 247, 245)" &&
+      state.peer.background === "rgb(255, 255, 255)" &&
+      state.primary.color === "rgb(120, 119, 116)" &&
+      state.peer.color === "rgb(55, 53, 47)",
+    "split tab starts with unfocused primary and focused peer styles",
+  );
+  assert.equal(secondaryFocusedTab.primary.height, secondaryFocusedTab.tabHeight);
+  assert.equal(secondaryFocusedTab.peer.height, secondaryFocusedTab.tabHeight);
+  assert.equal(secondaryFocusedTab.primary.top, secondaryFocusedTab.peer.top);
+  assert.equal(secondaryFocusedTab.primary.bottom, secondaryFocusedTab.peer.bottom);
+  assert.ok(secondaryFocusedTab.primary.left < secondaryFocusedTab.peer.left);
+  await page.locator('.studio-tab[data-split-active] > [role="tab"]').click();
+  const primaryFocusedTab = await poll(
+    readSplitTabHalves,
+    (state) =>
+      state.primary.focused &&
+      !state.peer.focused &&
+      state.primary.background === secondaryFocusedTab.peer.background &&
+      state.peer.background === secondaryFocusedTab.primary.background &&
+      state.primary.color === secondaryFocusedTab.peer.color &&
+      state.peer.color === secondaryFocusedTab.primary.color,
+    "split tab halves swap focused and unfocused styles symmetrically",
+  );
+  assert.equal(primaryFocusedTab.primary.height, primaryFocusedTab.peer.height);
+  await page.locator(".studio-tab[data-split-active] .studio-tab-split-peer").click();
   const addressTops = await page
     .locator(".studio-split-address-primary, .studio-split-address-secondary")
     .evaluateAll((elements) =>
@@ -383,6 +437,14 @@ try {
     await splitSecondaryTitle.waitFor();
     assert.equal(await splitSecondaryTitle.inputValue(), "分屏拖放页");
     assert.equal(await splitStage.getAttribute("data-side"), side);
+    const tabHalves = await readSplitTabHalves();
+    assert.equal(tabHalves.primary.height, tabHalves.tabHeight);
+    assert.equal(tabHalves.peer.height, tabHalves.tabHeight);
+    if (side === "left" || side === "top") {
+      assert.ok(tabHalves.peer.left < tabHalves.primary.left);
+    } else {
+      assert.ok(tabHalves.primary.left < tabHalves.peer.left);
+    }
     await closeSplit();
   };
   for (const side of ["left", "right", "top", "bottom"])

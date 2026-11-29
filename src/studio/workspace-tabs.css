@@ -1,3 +1,13 @@
+@property --tab-curve-left {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+@property --tab-curve-right {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
 .studio-tabs-bar {
   display: flex;
   align-items: stretch;
@@ -54,6 +64,8 @@
   min-width: 0;
 }
 .studio-tab[data-active] {
+  --tab-curve-left: var(--paper);
+  --tab-curve-right: var(--paper);
   z-index: 1;
   background: var(--paper);
   color: var(--text);
@@ -65,20 +77,23 @@
   bottom: 0;
   width: var(--tab-curve);
   height: var(--tab-curve);
-  background: radial-gradient(
-    circle at var(--curve-origin) 0,
-    transparent calc(var(--tab-curve) - 0.6px),
-    var(--paper) var(--tab-curve)
-  );
   pointer-events: none;
 }
 .studio-tab[data-active]::before {
-  --curve-origin: left;
   right: 100%;
+  background: radial-gradient(
+    circle at left 0,
+    transparent calc(var(--tab-curve) - 0.6px),
+    var(--tab-curve-left) var(--tab-curve)
+  );
 }
 .studio-tab[data-active]::after {
-  --curve-origin: right;
   left: 100%;
+  background: radial-gradient(
+    circle at right 0,
+    transparent calc(var(--tab-curve) - 0.6px),
+    var(--tab-curve-right) var(--tab-curve)
+  );
 }
 .studio-tab[data-active]:not(:only-child) {
   animation: studio-tab-select var(--duration-fast) var(--ease-out);
@@ -146,7 +161,7 @@
 .studio-tab-drag-ghost .page-icon {
   flex-shrink: 0;
 }
-.studio-tab[data-pinned] > [role="tab"],
+.studio-tab[data-pinned]:not([data-split-active]) > [role="tab"],
 .studio-tab-drag-ghost[data-pinned] {
   justify-content: center;
   padding-inline: 0;
@@ -181,41 +196,79 @@
   border-radius: 50%;
 }
 .studio-tab[data-split-active] {
-  flex-basis: 420px;
-  min-width: 300px;
+  --split-tab-inactive: var(--surface);
+  --split-tab-inactive-hover: color-mix(
+    in srgb,
+    var(--paper) 55%,
+    var(--surface)
+  );
+  flex: 0 1 420px;
+  width: 420px;
+  min-width: 240px;
+  background: transparent;
+  transition:
+    --tab-curve-left var(--duration-fast) var(--ease-out),
+    --tab-curve-right var(--duration-fast) var(--ease-out);
 }
-.studio-tab[data-split-active] > [role="tab"] {
-  flex: 1 1 0;
-  padding-right: 12px;
-  border-radius: 11px 0 0 0;
+.studio-tab[data-split-active]:has(
+    > [data-split-slot="start"]:not([data-pane-focused])
+  ) {
+  --tab-curve-left: var(--split-tab-inactive);
 }
-.studio-tab-split-peer {
+.studio-tab[data-split-active]:has(
+    > [data-split-slot="start"]:not([data-pane-focused]):hover
+  ) {
+  --tab-curve-left: var(--split-tab-inactive-hover);
+}
+.studio-tab[data-split-active]:has(
+    > [data-split-slot="end"]:not([data-pane-focused])
+  ) {
+  --tab-curve-right: var(--split-tab-inactive);
+}
+.studio-tab[data-split-active]:has(
+    > [data-split-slot="end"]:not([data-pane-focused]):hover
+  ) {
+  --tab-curve-right: var(--split-tab-inactive-hover);
+}
+.studio-tab[data-split-active] > [data-split-slot] {
   display: flex;
   align-items: center;
   gap: 7px;
   flex: 1 1 0;
   min-width: 0;
-  padding: 0 32px var(--tab-top-gap) 12px;
-  border-left: 1px solid var(--line);
-  border-radius: 0 11px 0 0;
-  background: color-mix(in srgb, var(--hover) 55%, transparent);
+  height: 100%;
+  padding: 0 12px var(--tab-top-gap) 12px;
+  background: var(--split-tab-inactive);
   color: var(--muted);
+  --control-keyboard-line: inset 0 0 0 2px var(--accent);
   font-size: 13px;
   font-weight: 450;
   text-align: left;
   user-select: none;
 }
-.studio-tab-split-peer > .page-icon,
-.studio-tab-split-peer > svg:last-child {
-  flex-shrink: 0;
+.studio-tab[data-split-active] > [data-split-slot][data-reorderable] {
+  cursor: grab;
+  touch-action: none;
 }
-.studio-tab[data-split-active] > [role="tab"][data-pane-focused],
-.studio-tab-split-peer[data-pane-focused] {
-  background: var(--paper);
+.studio-tab[data-split-active] > [data-split-slot="start"] {
+  order: 1;
+  border-radius: 11px 0 0 0;
+}
+.studio-tab[data-split-active] > [data-split-slot="end"] {
+  order: 2;
+  border-left: 1px solid var(--line);
+  border-radius: 0 11px 0 0;
+}
+.studio-tab[data-split-active]:not([data-pinned]) > [data-split-slot="end"] {
+  padding-right: 32px;
+}
+.studio-tab[data-split-active]
+  > [data-split-slot]:not([data-pane-focused]):hover {
+  background: var(--split-tab-inactive-hover);
   color: var(--text);
 }
-.studio-tab-split-peer:hover {
-  background: var(--hover);
+.studio-tab[data-split-active] > [data-split-slot][data-pane-focused] {
+  background: var(--paper);
   color: var(--text);
 }
 .studio-tabs-bar button:focus-visible,
