@@ -360,6 +360,11 @@ export function useLibraryDragController(options: {
       }
     };
     const click = (event: MouseEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest(".studio-split-close")
+      )
+        return;
       if (Date.now() < suppressUntil || gesture.current?.active) {
         event.preventDefault();
         event.stopImmediatePropagation();

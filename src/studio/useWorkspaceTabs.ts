@@ -290,13 +290,33 @@ export function useWorkspaceTabs({
       publish(splitWorkspaceTab(current.current, entry, side, tabId));
       return true;
     });
-  const dismissSplit = (tabId = current.current.activeId) =>
+  const dismissSplit = (
+    pane: "primary" | "secondary" = "secondary",
+    tabId = current.current.activeId,
+  ) =>
     whenFree(async () => {
-      if (!current.current.tabs.some((tab) => tab.id === tabId && tab.split))
-        return false;
+      const tab = current.current.tabs.find(
+        (item) => item.id === tabId && item.split,
+      );
+      if (!tab?.split) return false;
+      const surviving = tab.split.entry;
       if (!(await latest.current.closeSplitSession(tabId))) return false;
-      publish(closeWorkspaceSplit(current.current, tabId));
-      return true;
+      if (pane === "secondary") {
+        publish(closeWorkspaceSplit(current.current, tabId));
+        return true;
+      }
+      const next = visitWorkspace(
+        closeWorkspaceSplit(current.current, tabId),
+        surviving,
+      );
+      try {
+        const opened = await activate(next);
+        if (!opened) await latest.current.openSplitSession(surviving, tabId);
+        return opened;
+      } catch (error) {
+        await latest.current.openSplitSession(surviving, tabId);
+        throw error;
+      }
     });
   const close = (id?: string) =>
     whenFree(async () => {

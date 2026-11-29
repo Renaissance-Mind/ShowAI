@@ -6,7 +6,7 @@ import pageSessionMessages from "../i18n/messages/pageSession";
 import studioMessages from "../i18n/messages/studio";
 import commonMessages from "../i18n/messages/common";
 import type { PageSessions } from "./page-sessions";
-import type { SaveStatus } from "./page-session";
+import type { PageSession, SaveStatus } from "./page-session";
 import Dialog from "../ui/Dialog";
 import { ProblemNotice, revealLabel, type ProblemAction } from "../problems";
 import { describeSaveFailure, type SaveFailureState } from "./save-problem";
@@ -54,7 +54,11 @@ export function SaveFailureBanner({
       label: t("save.locateLargest"),
       onSelect: onLocateLargest,
     },
-    discard: { label: t("save.discard"), onSelect: onDiscard, destructive: true },
+    discard: {
+      label: t("save.discard"),
+      onSelect: onDiscard,
+      destructive: true,
+    },
   };
   return (
     <div id={SAVE_BANNER_ID} tabIndex={-1} className="studio-save-problem">
@@ -91,17 +95,25 @@ const labels = {
 
 export function SaveStatusMark({
   sessions,
+  session,
   onShowProblem,
 }: {
   sessions: PageSessions;
+  session?: PageSession;
   onShowProblem: () => void;
 }) {
   const t = useTranslator(pageSessionMessages);
   const read = useCallback(
-    () => sessions.getSnapshot().active?.getSnapshot().status ?? "saved",
-    [sessions],
+    () =>
+      (session ?? sessions.getSnapshot().active)?.getSnapshot().status ??
+      "saved",
+    [sessions, session],
   );
-  const status = useSyncExternalStore(sessions.subscribe, read, read);
+  const status = useSyncExternalStore(
+    session?.subscribe ?? sessions.subscribe,
+    read,
+    read,
+  );
   const [faded, setFaded] = useState(status === "saved");
   useEffect(() => {
     if (status !== "saved") {

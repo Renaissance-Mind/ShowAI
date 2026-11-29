@@ -26,6 +26,7 @@ import { isContextMenuShortcut } from "./keyboard-shortcuts";
 import {
   currentEntry,
   type WorkspaceEntry,
+  type WorkspaceSplit,
   type WorkspaceSplitSide,
   type WorkspaceTabsState,
 } from "./workspace-tabs";
@@ -92,6 +93,9 @@ export default function WorkspaceTabs({
   onSetPinned,
   onSplit,
   canSplit,
+  split,
+  focusedPane,
+  onFocusPane,
   contextItems,
   shortcutHint = true,
 }: WorkspaceTabsState & {
@@ -104,6 +108,9 @@ export default function WorkspaceTabs({
   onSetPinned: (id: string, pinned: boolean) => void;
   onSplit: (id: string, side: WorkspaceSplitSide) => void;
   canSplit: boolean;
+  split?: WorkspaceSplit;
+  focusedPane: "primary" | "secondary";
+  onFocusPane: (pane: "primary" | "secondary") => void;
   contextItems: (entry: WorkspaceEntry) => LibraryContextMenuItem[];
 }) {
   const t = useTranslator(sidebarMessages);
@@ -545,6 +552,8 @@ export default function WorkspaceTabs({
               className="studio-tab"
               data-active={active || undefined}
               data-pinned={tab.pinned || undefined}
+              data-split-active={active && split ? "" : undefined}
+              data-split-side={active ? split?.side : undefined}
               data-tab-id={tab.id}
               data-dragging={dragging === tab.id || undefined}
               onContextMenu={(event) => {
@@ -575,6 +584,9 @@ export default function WorkspaceTabs({
                 title={dragHint ? `${entry.title}\n${dragHint}` : entry.title}
                 aria-description={dragHint}
                 data-reorderable={draggable || undefined}
+                data-pane-focused={
+                  active && split && focusedPane === "primary" ? "" : undefined
+                }
                 onDragStart={(event) => event.preventDefault()}
                 onPointerDown={(event) => {
                   if (
@@ -608,6 +620,7 @@ export default function WorkspaceTabs({
                 }}
                 onClick={() => {
                   restoreFocus.current = true;
+                  onFocusPane("primary");
                   onSelect(tab.id);
                 }}
                 onAuxClick={(event) => {
@@ -664,6 +677,27 @@ export default function WorkspaceTabs({
                   <span className="studio-tab-title">{entry.title}</span>
                 )}
               </button>
+              {active && split && (
+                <button
+                  type="button"
+                  className="studio-tab-split-peer"
+                  data-pane-focused={
+                    focusedPane === "secondary" ? "" : undefined
+                  }
+                  tabIndex={-1}
+                  aria-label={ts("splitPane", { title: split.entry.title })}
+                  title={split.entry.title}
+                  onClick={() => onFocusPane("secondary")}
+                >
+                  <PageIcon value={split.entry.icon} size={15} />
+                  <span className="studio-tab-title">{split.entry.title}</span>
+                  {split.side === "left" || split.side === "right" ? (
+                    <Columns2 size={12} />
+                  ) : (
+                    <Rows2 size={12} />
+                  )}
+                </button>
+              )}
               {!tab.pinned && (
                 <button
                   type="button"

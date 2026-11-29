@@ -20,6 +20,7 @@ import AutoHideSidebar from "./AutoHideSidebar";
 import { clickDisposition } from "./open-target";
 import WorkspaceTabs, { WorkspaceHistory } from "./WorkspaceTabs";
 import WorkspaceSplit from "./WorkspaceSplit";
+import WorkspaceSplitAddress from "./WorkspaceSplitAddress";
 import { PageWorkspace } from "./PageWorkspace";
 import { splitViewTabId } from "./page-sessions";
 import { WorkspaceSwipeNavigation } from "./WorkspaceSwipeNavigation";
@@ -269,6 +270,12 @@ export default function Studio() {
   const split = activeWorkspaceTab.split;
   const pageVisible = view === "page" && !!page.draft;
   const splitVisible = pageVisible && !!split;
+  const [focusedSplitPane, setFocusedSplitPane] = useState<
+    "primary" | "secondary"
+  >("primary");
+  useEffect(() => {
+    setFocusedSplitPane(splitVisible ? "secondary" : "primary");
+  }, [splitVisible, workspace.activeId, split?.entry.location.pageId]);
 
   useEffect(() => {
     document.title =
@@ -614,6 +621,9 @@ export default function Studio() {
                       .openSplit(tab.entries[tab.cursor], side)
                       .catch(report);
                 }}
+                split={splitVisible ? split : undefined}
+                focusedPane={focusedSplitPane}
+                onFocusPane={setFocusedSplitPane}
                 contextItems={menuItems.workspaceTabMenuItems}
                 shortcutHint={info?.mode !== "browser"}
               />
@@ -655,11 +665,6 @@ export default function Studio() {
                   : undefined
               }
             >
-              {inlineAddress ? (
-                addressBar
-              ) : (
-                <div className="studio-address-row">{addressBar}</div>
-              )}
               {view === "project" && pageSelection.active && (
                 <DirectorySelectionBar
                   selection={pageSelection}
@@ -711,6 +716,22 @@ export default function Studio() {
                   workspaceReady &&
                   !dialog
                 }
+                inlineAddress={inlineAddress}
+                primaryAddress={addressBar}
+                secondaryAddress={
+                  <WorkspaceSplitAddress
+                    entry={split?.entry ?? workspaceEntry}
+                    project={projects.find(
+                      (item) => item.id === split?.entry.location.projectId,
+                    )}
+                    sessions={page.sessions}
+                    tabId={workspace.activeId}
+                    readOnly={syncReadOnly}
+                  />
+                }
+                primaryTitle={page.draft?.title || tc("untitled")}
+                focusedPane={focusedSplitPane}
+                onFocusPane={setFocusedSplitPane}
                 primary={
                   <StudioViews
                     feedback={feedback}
@@ -773,7 +794,9 @@ export default function Studio() {
                   </div>
                 }
                 onResize={workspace.resizeSplit}
-                onClose={() => void workspace.closeSplit().catch(report)}
+                onClose={(pane) =>
+                  void workspace.closeSplit(pane).catch(report)
+                }
               />
               {recordPeek.view && (
                 <DatabaseRecordPeek

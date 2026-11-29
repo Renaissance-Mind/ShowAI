@@ -1,3 +1,119 @@
+.studio-split-shell {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--paper);
+}
+.studio-split-address-row {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+.studio-split-address-primary,
+.studio-split-address-secondary {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 38px;
+}
+.studio-split-address-primary {
+  flex: 0 0 100%;
+}
+.studio-split-address-secondary {
+  flex: 1 1 0;
+}
+.studio-split-address-primary > .studio-topbar,
+.studio-split-address-secondary > .studio-topbar {
+  flex: 1;
+  min-width: 0;
+  border-bottom: 0;
+}
+.studio:not(.catalog-view) .studio-split-address-primary > .studio-topbar,
+.studio:not(.catalog-view) .studio-split-address-secondary > .studio-topbar {
+  height: auto;
+  min-height: 38px;
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-inline-start: 12px;
+}
+.studio-split-address-primary[data-focused]::after,
+.studio-split-address-secondary[data-focused]::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  bottom: 0;
+  left: 10px;
+  z-index: 2;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  pointer-events: none;
+}
+.studio-split-address-gap {
+  flex: 0 0 8px;
+  background: var(--paper);
+}
+.studio-split-shell[data-side="left"] .studio-split-address-primary,
+.studio-split-shell[data-side="right"] .studio-split-address-primary {
+  flex-basis: calc(var(--split-main) - 4px);
+}
+.studio-split-shell[data-side="top"] .studio-split-address-primary,
+.studio-split-shell[data-side="bottom"] .studio-split-address-primary {
+  flex-basis: calc(50% - 4px);
+}
+.studio-split-shell[data-side="left"] .studio-split-address-primary,
+.studio-split-shell[data-side="top"] .studio-split-address-primary {
+  order: 3;
+}
+.studio-split-shell[data-side="left"] .studio-split-address-gap,
+.studio-split-shell[data-side="top"] .studio-split-address-gap {
+  order: 2;
+}
+.studio-split-shell[data-side="left"] .studio-split-address-secondary,
+.studio-split-shell[data-side="top"] .studio-split-address-secondary {
+  order: 1;
+}
+.studio-split-close {
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  align-self: center;
+  flex: 0 0 26px;
+  width: 26px;
+  min-height: 26px;
+  margin-right: 7px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  -webkit-app-region: no-drag;
+}
+.studio-split-close:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.studio-split-page-address .studio-breadcrumb {
+  min-width: 0;
+}
+.studio-split-address-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 180px;
+  overflow: hidden;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.studio-split-address-project > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .studio-split-stage {
   position: relative;
   display: flex;
@@ -65,44 +181,9 @@
   background: var(--paper);
   animation: studio-split-pane-in var(--duration-base) var(--ease-out);
 }
-.studio-split-secondary-header {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  box-sizing: border-box;
-  flex: 0 0 36px;
-  min-width: 0;
-  padding: 4px 7px 4px 12px;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-}
-.studio-split-secondary-title {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.studio-split-secondary-header > .page-icon {
-  flex-shrink: 0;
-}
-.studio-split-secondary-header > button {
-  display: grid;
-  place-items: center;
-  flex: 0 0 26px;
-  width: 26px;
-  min-height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-}
-.studio-split-secondary-header > button:hover {
-  background: var(--hover);
-  color: var(--text);
+.studio-split-primary[data-focused],
+.studio-split-secondary[data-focused] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 .studio-split-divider {
   position: relative;
@@ -199,6 +280,14 @@
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0);
+  }
+}
+@media (max-width: 760px) {
+  .studio-split-address-project {
+    display: none;
+  }
+  .studio-split-page-address .studio-save-state {
+    display: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {

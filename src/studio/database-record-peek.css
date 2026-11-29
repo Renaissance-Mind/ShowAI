@@ -1,4 +1,4 @@
-.studio-main.has-record-peek > .studio-split-stage {
+.studio-main.has-record-peek > .studio-split-shell {
   margin-right: clamp(440px, 48%, 700px);
 }
 .database-record-peek {
@@ -82,7 +82,7 @@
   }
 }
 @media (max-width: 760px) {
-  .studio-main.has-record-peek > .studio-split-stage {
+  .studio-main.has-record-peek > .studio-split-shell {
     margin-right: 0;
   }
   .database-record-peek {

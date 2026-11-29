@@ -225,12 +225,13 @@ try {
   const splitRow = (id) =>
     page.locator(`.studio-sidebar .studio-tree-row[data-library-id="${id}"]`);
   const splitStage = page.locator(".studio-split-stage");
+  const splitShell = page.locator(".studio-split-shell");
   const splitSecondary = page.locator(".studio-split-secondary");
   const splitSecondaryTitle = page.locator(
     ".studio-split-secondary textarea.studio-page-heading-title",
   );
   const closeSplit = async () => {
-    await page.getByRole("button", { name: "关闭分屏", exact: true }).click();
+    await page.locator(".studio-split-address-secondary .studio-split-close").click();
     await splitSecondary.waitFor({ state: "detached" });
   };
   const menuSplit = async (id, label) => {
@@ -242,6 +243,21 @@ try {
   assert.equal(await splitPrimaryTitle.inputValue(), "递归内容工作页");
   assert.equal(await splitSecondaryTitle.inputValue(), "分屏参考页");
   assert.equal(await splitStage.getAttribute("data-side"), "right");
+  assert.equal(
+    await page.locator(".studio-tab[data-split-active] .studio-tab-split-peer").count(),
+    1,
+  );
+  const addressTops = await page
+    .locator(".studio-split-address-primary, .studio-split-address-secondary")
+    .evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().top),
+    );
+  assert.equal(addressTops.length, 2);
+  assert.equal(addressTops[0], addressTops[1]);
+  assert.equal(
+    await page.locator(".studio-split-address-secondary .studio-page-title-input").inputValue(),
+    "分屏参考页",
+  );
   await page.reload();
   await splitPrimaryTitle.waitFor();
   await splitSecondaryTitle.waitFor();
@@ -264,7 +280,7 @@ try {
     steps: 8,
   });
   assert.notEqual(
-    await splitStage.evaluate((element) =>
+    await splitShell.evaluate((element) =>
       element.style.getPropertyValue("--split-main"),
     ),
     "50%",
@@ -372,6 +388,20 @@ try {
   for (const side of ["left", "right", "top", "bottom"])
     await sidebarSplit(side);
   await sidebarSplit("right", true);
+  await menuSplit(splitReference.document.id, "在右侧分屏");
+  await page.locator(".studio-split-address-primary .studio-split-close").click();
+  await splitSecondary.waitFor({ state: "detached" });
+  await poll(
+    () => splitPrimaryTitle.inputValue(),
+    (value) => value === "分屏参考页",
+    "closing one pane keeps the other as the current page",
+  );
+  await splitRow(pageId).locator(".studio-tree-main").click();
+  await poll(
+    () => splitPrimaryTitle.inputValue(),
+    (value) => value === "递归内容工作页",
+    "return to the original page after closing either pane",
+  );
 
   await splitRow(splitReference.document.id)
     .locator(".studio-tree-main")
@@ -416,7 +446,7 @@ try {
     "Splitting and closing must not remount the primary editor",
   );
   result.checks.push(
-    "Pages split from sidebar menus, sidebar drags and other tabs on all four edges; Escape cancels, divider movement paints without workspace renders, keyboard and double-click resizing work, restored splits survive reload, and dark narrow reduced-motion layouts stay usable",
+    "Pages split from sidebar menus, sidebar drags and other tabs on all four edges; merged tabs and same-row addresses stay aligned, either pane can close, Escape cancels, divider movement paints without workspace renders, restored splits survive reload, and dark narrow reduced-motion layouts stay usable",
   );
 
   await continuous.locator('[data-block-id="continuous-a"]').click();
