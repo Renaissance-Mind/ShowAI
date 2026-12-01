@@ -17,10 +17,11 @@ import { ReadingHighlight } from "./reading-highlight";
 import TextAlign from "@tiptap/extension-text-align";
 import { TableAlignmentAttributes } from "./table-alignment";
 import { DropCursorCleanup } from "./drop-cursor-cleanup";
+import { containerNodeView } from "./container-node-view";
 import {
-  CalloutView,
-  ToggleView,
-  StepperView,
+  CalloutControls,
+  ToggleControls,
+  StepperControls,
   WidgetView,
   InlineWidgetView,
   MathView,
@@ -247,7 +248,7 @@ export const CalloutNode = Node.create({
     mergeAttributes(HTMLAttributes, { "data-callout": "" }),
     0,
   ],
-  addNodeView: () => ReactNodeViewRenderer(CalloutView),
+  addNodeView: () => containerNodeView("callout", CalloutControls),
 });
 
 export const ToggleNode = Node.create({
@@ -266,7 +267,7 @@ export const ToggleNode = Node.create({
     mergeAttributes(HTMLAttributes, { "data-toggle": "" }),
     0,
   ],
-  addNodeView: () => ReactNodeViewRenderer(ToggleView),
+  addNodeView: () => containerNodeView("toggle", ToggleControls),
 });
 
 export const StepperNode = Node.create({
@@ -282,7 +283,7 @@ export const StepperNode = Node.create({
     mergeAttributes(HTMLAttributes, { "data-stepper": "" }),
     0,
   ],
-  addNodeView: () => ReactNodeViewRenderer(StepperView),
+  addNodeView: () => containerNodeView("stepper", StepperControls),
 });
 
 export const StepNode = Node.create({

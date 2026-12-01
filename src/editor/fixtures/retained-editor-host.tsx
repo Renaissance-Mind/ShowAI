@@ -1,9 +1,14 @@
-import { Activity, StrictMode, useState } from "react";
+import { Activity, StrictMode, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import StarterKit from "@tiptap/starter-kit";
 import { Node } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer } from "@tiptap/react";
 import { RetainedEditorContent } from "../../components/rich-text/RetainedEditorContent";
+import { createExtensions } from "../../components/rich-text/extensions";
+import "../../components/rich-text/editor.css";
+import {
+  readerStateStore,
+  ReaderStateContext,
+} from "../../surface/reader-state";
 import {
   WorkspaceEditors,
   WorkspaceEditorContext,
@@ -32,7 +37,11 @@ const ProbeNode = Node.create({
   renderHTML: () => ["section"],
   addNodeView: () => ReactNodeViewRenderer(Probe),
 });
-const extensions = [StarterKit, ProbeNode];
+const extensions = [...createExtensions(), ProbeNode];
+const paragraph = (text: string) => ({
+  type: "paragraph",
+  content: [{ type: "text", text }],
+});
 function Content({
   scope,
   host,
@@ -61,14 +70,52 @@ function Content({
     content: {
       type: "doc",
       content: [
-        {
-          type: "paragraph",
-          content: [{ type: "text", text: `Saved ${scope} Page content` }],
-        },
+        paragraph(`Saved ${scope} Page content`),
         { type: "hostProbe" },
+        {
+          type: "toggle",
+          attrs: { id: "fold", title: "Details", open: true },
+          content: [paragraph("Toggle text")],
+        },
+        {
+          type: "callout",
+          attrs: { id: "notice", title: "Notice" },
+          content: [
+            paragraph("Callout text"),
+            {
+              type: "stepper",
+              attrs: { id: "steps" },
+              content: [
+                {
+                  type: "step",
+                  attrs: { title: "First" },
+                  content: [paragraph("First body")],
+                },
+                {
+                  type: "step",
+                  attrs: { title: "Second" },
+                  content: [paragraph("Second body")],
+                },
+              ],
+            },
+          ],
+        },
       ],
     },
   });
+  const initialSlots = useRef<
+    { node: globalThis.Node; parent: ParentNode | null }[]
+  >([]);
+  useLayoutEffect(() => {
+    if (!editor) return;
+    initialSlots.current = [];
+    editor.state.doc.descendants((node, pos) => {
+      if (["toggle", "callout", "stepper"].includes(node.type.name)) {
+        const slot = editor.view.domAtPos(pos + 1).node;
+        initialSlots.current.push({ node: slot, parent: slot.parentNode });
+      }
+    });
+  }, [editor]);
   const [report, setReport] = useState("");
   return (
     <>
@@ -80,6 +127,10 @@ function Content({
               selection: editor?.state.selection.toJSON(),
               text: editor?.state.doc.textContent,
               destroyed: editor?.isDestroyed,
+              stableSlots: initialSlots.current.filter(
+                ({ node, parent }) =>
+                  node.isConnected && node.parentNode === parent,
+              ).length,
             }),
           )
         }
@@ -128,7 +179,11 @@ function Scope({ name }: { name: string }) {
 }
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Scope name="A" />
-    <Scope name="B" />
+    <ReaderStateContext.Provider
+      value={{ page: "retained-page", store: readerStateStore() }}
+    >
+      <Scope name="A" />
+      <Scope name="B" />
+    </ReaderStateContext.Provider>
   </StrictMode>,
 );

@@ -15,6 +15,7 @@ import readerState from "../surface/reader-state.ts?raw";
 import richTextDropCursor from "../components/rich-text/drop-cursor-cleanup.ts?raw";
 import richTextInsertion from "../components/rich-text/component-insertion.ts?raw";
 import richTextNodeViews from "../components/rich-text/NodeViews.tsx?raw";
+import richTextContainerNodeView from "../components/rich-text/container-node-view.ts?raw";
 import richTextComponent from "../components/rich-text/RichText.tsx?raw";
 import richTextEditor from "../components/rich-text/RichTextEditor.tsx?raw";
 import richTextMentionSources from "../components/rich-text/mention-sources.ts?raw";
@@ -280,6 +281,7 @@ const sources: Record<string, string> = {
   "rich-text/drop-cursor-cleanup.ts": richTextDropCursor,
   "rich-text/component-insertion.ts": richTextInsertion,
   "rich-text/NodeViews.tsx": richTextNodeViews,
+  "rich-text/container-node-view.ts": richTextContainerNodeView,
   "rich-text/RichText.tsx": richTextComponent,
   "rich-text/RichTextEditor.tsx": richTextEditor,
   "rich-text/mention-sources.ts": richTextMentionSources,
