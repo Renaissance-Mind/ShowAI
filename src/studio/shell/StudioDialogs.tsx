@@ -21,6 +21,7 @@ import PageIconDialog from "../../components/PageIconDialog";
 import FolderIconDialog from "../../components/FolderIconDialog";
 import MergeDialog from "../MergeDialog";
 import ImportDialog from "../ImportDialog";
+import ProjectGroupSettingsDialog from "../ProjectGroupSettingsDialog";
 import { PackagingDialog } from "../PackagingDialog";
 import { BatchPagesDialog } from "../DirectoryPageSelection";
 import {
@@ -315,6 +316,34 @@ export function StudioDialogs({
               await moveProject(dialog.projectId, sidebar.groups.at(-1)!.id);
             await refreshProjects([], { sidebar: true });
             setDialog(null);
+          }}
+        />
+      )}
+      {dialog?.type === "groupSettings" && (
+        <ProjectGroupSettingsDialog
+          key={info?.home}
+          groups={organization.groups}
+          groupId={dialog.groupId}
+          onClose={closeDialog}
+          onCreate={() => setDialog({ type: "group" })}
+          onSave={async (settings) => {
+            await desktop.invoke("groups:settings", {
+              settings,
+              expectedHome: info?.home,
+            });
+            await refreshProjects([], { sidebar: true });
+            closeDialog();
+            if (
+              settings.changes.some(
+                ({ id, hidden }) => id === dialog.groupId && hidden,
+              )
+            )
+              document
+                .querySelector<HTMLButtonElement>(
+                  '[data-project-section="projects"] button[aria-haspopup="menu"]',
+                )
+                ?.focus({ preventScroll: true });
+            setNotice(tc("saved"));
           }}
         />
       )}

@@ -49,7 +49,12 @@ const projectionReads = new AsyncLocalStorage<string>();
 import { pageSummaries } from "./page-summaries";
 import { WorkspaceProtection } from "./workspace-conflicts";
 import { ContentLibrary } from "./content-library";
-import { orderSidebarProjects, placeSidebarItem } from "./sidebar-order";
+import {
+  orderSidebarItems,
+  orderSidebarProjects,
+  placeSidebarItem,
+} from "./sidebar-order";
+import { readProjectGroupSettings } from "./project-group-settings";
 import {
   directoryEntries,
   isDirectorySortBy,
@@ -521,6 +526,8 @@ export class FileStore {
         throw new CoreError("INVALID_DATA", "Invalid project group.");
       assertId(group.id);
       validateName(group.name);
+      if (group.hidden !== undefined && typeof group.hidden !== "boolean")
+        throw new CoreError("INVALID_DATA", "Invalid project group visibility.");
       if (ids.has(group.id))
         throw new CoreError("INVALID_DATA", "Duplicate project group.");
       ids.add(group.id);
@@ -836,6 +843,27 @@ export class FileStore {
           ),
         );
       } else group.name = normalized;
+      await this.atomicWrite(
+        join(workspaceRoot(this.root), "sidebar.json"),
+        JSON.stringify(sidebar, null, 2),
+      );
+      return sidebar;
+    });
+  }
+
+  async saveProjectGroupSettings(value: unknown): Promise<SidebarOrganization> {
+    const { changes, order } = readProjectGroupSettings(value);
+    return this.withLock("sidebar", async () => {
+      const sidebar = await this.readSidebar();
+      const groups = new Map(sidebar.groups.map((group) => [group.id, group]));
+      for (const { id, name, hidden } of changes) {
+        const group = groups.get(id);
+        if (!group) throw new CoreError("NOT_FOUND", "Project group is missing.");
+        if (name !== undefined) group.name = name;
+        if (hidden === true) group.hidden = true;
+        if (hidden === false) delete group.hidden;
+      }
+      if (order) sidebar.groups = orderSidebarItems(sidebar.groups, order);
       await this.atomicWrite(
         join(workspaceRoot(this.root), "sidebar.json"),
         JSON.stringify(sidebar, null, 2),

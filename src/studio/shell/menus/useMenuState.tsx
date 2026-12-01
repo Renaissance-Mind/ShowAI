@@ -4,9 +4,10 @@ import type { ProjectGroup } from "../../../core/model";
 import type { LibraryMenuPoint, LibraryTarget } from "../../LibraryNavigation";
 
 export function useMenuState() {
-  const [groupMenu, setGroupMenu] = useState<{
-    group: ProjectGroup;
+  const [sectionMenu, setSectionMenu] = useState<{
+    group?: ProjectGroup;
     anchor: HTMLElement;
+    point?: LibraryMenuPoint;
   } | null>(null);
   const [directoryView, setDirectoryView] = useState<
     "list" | "small" | "medium" | "large"
@@ -38,7 +39,6 @@ export function useMenuState() {
     creationOnly?: boolean;
     selection?: boolean;
   } | null>(null);
-  const [projectsMenu, setProjectsMenu] = useState<HTMLElement | null>(null);
   const [newMenu, setNewMenu] = useState<HTMLElement | null>(null);
   const [exportMenu, setExportMenu] = useState<HTMLElement | null>(null);
   const exportSiteButton = useRef<HTMLButtonElement>(null);
@@ -60,8 +60,8 @@ export function useMenuState() {
         : { target, anchor, point, pageTools, creationOnly, selection },
     );
   return {
-    groupMenu,
-    setGroupMenu,
+    sectionMenu,
+    setSectionMenu,
     directoryView,
     viewMenu,
     setViewMenu,
@@ -70,8 +70,6 @@ export function useMenuState() {
     chooseDirectoryView,
     contextMenu,
     setContextMenu,
-    projectsMenu,
-    setProjectsMenu,
     newMenu,
     setNewMenu,
     exportMenu,

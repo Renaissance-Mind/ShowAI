@@ -63,6 +63,7 @@ export interface UnreadableProject {
 export interface ProjectGroup {
   id: string;
   name: string;
+  hidden?: boolean;
 }
 
 export interface SidebarOrganization {

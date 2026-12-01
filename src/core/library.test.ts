@@ -201,6 +201,56 @@ describe("persistent project, folder, and page organization", () => {
     });
   });
 
+  it("saves group visibility and order without overwriting concurrent membership, names or new groups", async () => {
+    const project = await store.createProject({ name: "Reading list" });
+    const first = (await store.createProjectGroup("First")).groups[0];
+    const second = (await store.createProjectGroup("Second")).groups[1];
+    const other = new FileStore(home);
+    await other.moveProjectToGroup(project.id, second.id);
+    await other.updateProjectGroup(first.id, "Renamed in another window");
+    const third = (await other.createProjectGroup("Third")).groups[2];
+    const settings = {
+      order: [second.id, first.id],
+      changes: [{ id: second.id, hidden: true, name: " Reading " }],
+    };
+    await store.saveProjectGroupSettings(settings);
+    await store.saveProjectGroupSettings(settings);
+    const saved = await new FileStore(home).readSidebar();
+    expect(saved.groups).toEqual([
+      { ...second, name: "Reading", hidden: true },
+      { ...first, name: "Renamed in another window" },
+      third,
+    ]);
+    expect(saved.projectGroups).toEqual({ [project.id]: second.id });
+    await expect(
+      store.saveProjectGroupSettings({
+        changes: [
+          { id: first.id, hidden: true },
+          { id: "removed", name: "Missing" },
+        ],
+      }),
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      store.saveProjectGroupSettings({
+        changes: [{ id: second.id, hidden: "false" }],
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_DATA" });
+    await expect(
+      store.saveProjectGroupSettings({
+        changes: [],
+        order: [second.id, second.id],
+      }),
+    ).rejects.toMatchObject({ code: "INVALID_DATA" });
+    expect(await store.readSidebar()).toEqual(saved);
+    await store.saveProjectGroupSettings({
+      changes: [{ id: second.id, hidden: false }],
+    });
+    expect((await other.readSidebar()).groups[0]).toEqual({
+      ...second,
+      name: "Reading",
+    });
+  });
+
   it("moves pages only to existing visible folders with a matching content hash", async () => {
     const project = await store.createProject({ name: "Project" });
     const folder = await store.createFolder(project.id, {

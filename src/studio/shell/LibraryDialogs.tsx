@@ -55,7 +55,9 @@ export function MoveProjectDialog({
             <option value="">{t("ungrouped")}</option>
             {groups.map((group) => (
               <option key={group.id} value={group.id}>
-                {group.name}
+                {group.hidden
+                  ? t("groupHiddenName", { name: group.name })
+                  : group.name}
               </option>
             ))}
           </select>
