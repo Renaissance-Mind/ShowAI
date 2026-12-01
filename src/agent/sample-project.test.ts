@@ -131,9 +131,15 @@ describe("sample project", () => {
       expect(await seedSampleProject(root, source)).toEqual(seeded);
     }));
 
-  it.each([0, 1, 3])(
-    "resumes the original system transaction with %i committed pages",
-    (count) =>
+  it.each([
+    { count: 0 },
+    { count: 1 },
+    { count: 3 },
+    { count: 3, purge: "page" },
+    { count: 3, purge: "project" },
+  ])(
+    "resumes the original system transaction with $count committed pages and purge=$purge",
+    ({ count, purge }) =>
       withHome(async (root) => {
         await openLibrary(root);
         const source = await input("en");
@@ -170,19 +176,48 @@ describe("sample project", () => {
             context,
           ),
         );
+        if (purge === "page") {
+          const record = await service.store.readPage(projectId, saved.kyoto);
+          await service.store.updatePageMetadata(
+            projectId,
+            saved.kyoto,
+            { archived: true },
+            record.hash,
+            record.revision,
+          );
+          await service.store.purgeArchived([
+            { kind: "page", projectId, pageId: saved.kyoto },
+          ]);
+          delete saved.kyoto;
+        } else if (purge === "project") {
+          await service.store.updateProject(projectId, { archived: true });
+          await service.store.purgeArchived([{ kind: "project", projectId }]);
+        }
         if (count === 3)
           await rm(join(root, "local", "receipts"), { recursive: true });
-        const seeded = await seedSampleProject(root, {
+        const recovery = seedSampleProject(root, {
           ...source,
           pages: [...source.pages].reverse(),
         });
+        if (purge === "project") {
+          await expect(recovery).rejects.toMatchObject({ code: "CONFLICT" });
+          expect(
+            await service.store.listProjects({ includeArchived: true }),
+          ).toEqual([]);
+          return;
+        }
+        const seeded = await recovery;
         expect(seeded).toMatchObject({
           state: "seeded",
           projectId,
           pages: saved,
         });
+        if (purge && seeded?.state === "seeded")
+          expect(seeded.pages).toEqual(saved);
         expect(await service.store.listProjects()).toHaveLength(1);
-        expect(await service.store.listPages(projectId)).toHaveLength(3);
+        expect(await service.store.listPages(projectId)).toHaveLength(
+          purge ? 2 : 3,
+        );
         expect(await seedSampleProject(root, source)).toEqual(seeded);
       }),
   );
