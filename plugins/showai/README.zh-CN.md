@@ -83,7 +83,7 @@ launcher 只解析目标库登记的运行时，要求 showai-mcp-v1 与所需�
 
 page_present 返回完整离线 HTML/source 与聊天预览。预览容纳时使用本地阅读器，超预算可用固定发布阅读器在线回退；delivery.compact/online 使用发布阅读器。SHOWAI_READER_CDN=off 保持阅读器离线。
 
-宿主可以显示 MCP Apps、使用返回的 Codex 本机可视化路径，或交付完整 HTML/source。显示能力取决于宿主。路径与 HTTP 预览是快照，项目中源页面持续可编辑。详见[对话展示](skills/use-showai/references/host-display.md)。
+宿主可以显示 MCP Apps、使用返回的 Codex 本机可视化路径，或交付完整 HTML 和源文件。`page_present` 传入 `blockIds` 时，分享所选块请使用 `delivery.selection.html` 或 `delivery.selection.source`。显示能力取决于宿主。路径与 HTTP 预览是快照，项目中源页面持续可编辑。详见[对话展示](skills/use-showai/references/host-display.md)。
 
 ## 通用插件与手动连接
 

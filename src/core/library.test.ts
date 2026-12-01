@@ -444,9 +444,8 @@ describe("persistent project, folder, and page organization", () => {
     expect(Object.keys(site.pages).sort()).toEqual(
       [visible.document.id, hidden.document.id].sort(),
     );
-    expect(Object.values(site.pages)).toContain("index.html");
     for (const [id, file] of Object.entries(site.pages))
-      if (file !== "index.html") expect(file).toBe(`${id}.html`);
+      expect(file).toBe(`${id}.html`);
     await store.updateFolder(project.id, parent.id, { archived: true });
     const result = await exportPage({ ...options, overwrite: true });
     expect(result.pageIds).toEqual([visible.document.id]);

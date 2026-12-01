@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { createHash, randomBytes } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
@@ -457,6 +458,150 @@ test("anonymous clients discover and customize public resources without a projec
   });
   expect(malformed.isError).toBe(true);
   expect(JSON.stringify(malformed.content)).toContain("kind='custom'");
+}, 60_000);
+
+test("a selected-block download and reader expose only the selected content through their URLs", async () => {
+  const remote = await client((await authorize()).access_token);
+  const created = data(
+    await remote.callTool({
+      name: "page_create",
+      arguments: {
+        projectId,
+        title: "Excerpts",
+        blocks: ["Share this paragraph", "Keep this paragraph private"].map(
+          (content) => ({
+            kind: "text",
+            data: { format: "markdown", content },
+          }),
+        ),
+      },
+    }),
+  );
+  const document = created.document as {
+    id: string;
+    content: { content: { attrs: { id: string } }[] };
+  };
+  const blockIds = [document.content.content[0].attrs.id];
+  const result = await remote.callTool({
+    name: "page_present",
+    arguments: { projectId, pageId: document.id, blockIds },
+  });
+  const receipt = data(result);
+  const delivery = receipt.delivery as {
+    html: string;
+    source: string;
+    inline: string;
+    selection: { html: string; source: string; blockIds: string[] };
+  };
+  expect(delivery).toMatchObject({
+    scopes: {
+      html: "full-page",
+      source: "full-page",
+      inline: "selected-blocks",
+      selection: "selected-blocks",
+    },
+    selection: { blockIds },
+  });
+  expect(receipt.display).toMatchObject({
+    previewScope: "selected-blocks",
+    blockIds,
+  });
+  for (const url of [
+    delivery.html,
+    delivery.source,
+    delivery.selection.html,
+    delivery.selection.source,
+  ]) {
+    const response = await fetch(url);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toContain(
+      new URL(url).pathname.split("/").at(-1),
+    );
+    const body = await response.text();
+    expect(body).toContain("Share this paragraph");
+    expect(body.includes("Keep this paragraph private")).toBe(
+      url === delivery.html || url === delivery.source,
+    );
+  }
+  for (const url of [
+    delivery.selection.html,
+    delivery.selection.source,
+    delivery.inline,
+  ])
+    for (const full of ["page.html", "page.showai.json", "online.html"])
+      expect((await fetch(new URL(full, url), { method: "HEAD" })).status).toBe(
+        404,
+      );
+
+  const presentTool = (await remote.listTools()).tools.find((tool) => tool.name === "page_present");
+  const readerUri = presentTool?._meta?.["openai/outputTemplate"];
+  if (typeof readerUri !== "string") throw new Error("Missing MCP reader URI");
+  const resource = await remote.readResource({ uri: readerUri });
+  const readerResource = resource.contents[0];
+  if (!("text" in readerResource)) throw new Error("Missing MCP reader");
+  const path = join(directory, "selection-reader.html");
+  await writeFile(path, readerResource.text);
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: await readingBrowserExecutable(),
+  });
+  try {
+    const reader = await browser.newPage({ locale: "en-US" });
+    await reader.goto(pathToFileURL(path).href);
+    await reader.evaluate(
+      (result) =>
+        window.postMessage(
+          {
+            jsonrpc: "2.0",
+            method: "ui/notifications/tool-result",
+            params: result,
+          },
+          "*",
+        ),
+      result,
+    );
+    await reader.getByText("Share this paragraph", { exact: true }).waitFor();
+    expect(
+      await reader
+        .getByText("Keep this paragraph private", { exact: true })
+        .count(),
+    ).toBe(0);
+    await reader.getByText("Selection files", { exact: true }).click();
+    expect(
+      await reader
+        .getByRole("link", { name: "Selected blocks HTML" })
+        .getAttribute("href"),
+    ).toBe(delivery.selection.html);
+    expect(
+      await reader
+        .getByRole("link", { name: "Selected blocks source" })
+        .getAttribute("href"),
+    ).toBe(delivery.selection.source);
+    expect(await reader.locator("#files a").count()).toBe(2);
+    const standalone = join(directory, "selected-blocks.html");
+    await writeFile(
+      standalone,
+      await (await fetch(delivery.selection.html)).text(),
+    );
+    await reader.goto(pathToFileURL(standalone).href);
+    await reader.getByText("Share this paragraph", { exact: true }).waitFor();
+    await reader.locator(".portable-options-trigger").click();
+    const download = reader.waitForEvent("download");
+    await reader
+      .getByRole("button", {
+        name: /download selected blocks source|下载选区源文件/i,
+      })
+      .click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/\.selection\.showai\.json$/);
+    const source = JSON.parse(await readFile(await file.path(), "utf8"));
+    expect(source.selection.blockIds).toEqual(blockIds);
+    expect(JSON.stringify(source.document)).not.toContain(
+      "Keep this paragraph private",
+    );
+  } finally {
+    await browser.close();
+  }
 }, 60_000);
 
 test("a text-only remote client writes the same synchronized page seen by the desktop and preserves stale-write conflicts", async () => {

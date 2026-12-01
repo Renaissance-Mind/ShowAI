@@ -1,4 +1,6 @@
-export const readerResourceUri = "ui://showai/reader-v5.html";
+import presentationDelivery from "../i18n/messages/presentationDelivery";
+
+export const readerResourceUri = "ui://showai/reader-v6.html";
 export const componentResourceUri = "ui://showai/component-v3.html";
 
 export const mcpReaderHtml = `<!doctype html>
@@ -12,6 +14,8 @@ html,body{margin:0;padding:0;font-family:system-ui;color-scheme:light dark}
 #status code{font:12px ui-monospace,monospace;user-select:all}
 #status .spinner{flex:none;width:12px;height:12px;border-radius:50%;border:2px solid light-dark(#d5dbe0,#3b4650);border-top-color:currentColor;animation:showai-spin .8s linear infinite}
 #reader{min-width:0}
+#files:not(:empty){padding:6px 12px;font-size:13px;overflow-wrap:anywhere}
+#files details>div{margin-block:4px}
 #expand{display:block;margin:2px 2px 4px auto;border:1px solid currentColor;border-radius:5px;background:transparent;color:inherit;padding:3px 8px;cursor:pointer}
 #expand[hidden]{display:none}
 a{color:inherit}
@@ -19,9 +23,9 @@ a{color:inherit}
 [data-showai-reveal=pending]{opacity:0!important}
 @keyframes showai-spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){#status .spinner{animation:none}}
-@media print{[data-showai-reveal]{opacity:1!important}}
+@media print{[data-showai-reveal]{opacity:1!important}#files{display:none}}
 </style></head>
-<body><button type="button" id="expand" hidden></button><div id="status" role="status">正在载入 ShowAI 页面…</div><div id="reader"></div>
+<body><button type="button" id="expand" hidden></button><div id="status" role="status">正在载入 ShowAI 页面…</div><div id="reader"></div><div id="files"></div>
 <script>
 (() => {
  const root=document.getElementById('reader'),status=document.getElementById('status');
@@ -73,8 +77,25 @@ a{color:inherit}
  function openLink(url){send('ui/open-link',{url}).catch(()=>window.open(url,'_blank','noopener,noreferrer'));}
 
  function showStatus(text,kind){status.replaceChildren();status.dataset.kind=kind||'';if(kind==='busy'){const spinner=document.createElement('span');spinner.className='spinner';spinner.setAttribute('aria-hidden','true');status.append(spinner);}if(text)status.append(document.createTextNode(text));}
- // Local stdio deliveries are file paths, which a hosted conversation cannot open.
- function appendDelivery(href){if(!href)return;if(/^https?:\\/\\//i.test(href)){const link=document.createElement('a');link.href=href;link.textContent='打开完整 HTML';link.target='_blank';link.rel='noopener noreferrer';link.addEventListener('click',event=>{event.preventDefault();openLink(link.href);});status.append(document.createTextNode(' '),link);return;}const path=document.createElement('code');path.textContent=href;status.append(document.createTextNode(' 完整 HTML 已保存到：'),path);}
+ const fileLabels=${JSON.stringify(presentationDelivery.catalogs)};
+ function showFiles(delivery,inline,labels){
+  const files=document.getElementById('files');files.replaceChildren();
+  function add(parent,label,href){
+   if(!href)return;
+   const row=document.createElement('div');parent.append(row);
+   if(/^https?:\\/\\//i.test(href)){
+    const link=document.createElement('a');link.href=href;link.textContent=label;link.target='_blank';link.rel='noopener noreferrer';
+    link.onclick=event=>{event.preventDefault();openLink(link.href);};row.append(link);
+   }else{
+    const path=document.createElement('code');path.textContent=href;row.append(label+' ',path);
+   }
+  }
+  if(delivery?.selection){
+   const details=document.createElement('details'),summary=document.createElement('summary');
+   summary.textContent=labels.files;details.append(summary);details.open=!inline;files.append(details);
+   add(details,labels.html,delivery.selection.html);add(details,labels.source,delivery.selection.source);
+  }else if(!inline)add(files,labels.fullHtml,delivery?.html);
+ }
 
  function payload(result){const m=result?.mcp_tool_result||result?.call_tool_result||result;return m?._meta?.showai||m?.showai||result?.structuredContent?.showai;}
  async function readPayload(result){
@@ -106,7 +127,12 @@ a{color:inherit}
   settled=true;
   const info=result.structuredContent?.data;
   if(info)page={title:info.title,pageId:info.pageId,projectId:info.projectId,hash:info.hash,revision:info.revision};
-  if(!data.inline){showStatus(data.inlineError||'完整页面已生成。');appendDelivery(data.delivery?.html);return;}
+  const labels=fileLabels[(hostContext.locale||navigator.language).startsWith('zh')?'zh-CN':'en'];
+  showFiles(data.delivery,data.inline,labels);
+  if(!data.inline){
+   clearTimeout(liveTimer);readerControl?.();readerControl=null;live=null;current='';root.replaceChildren();
+   showStatus(data.inlineError||labels.unavailable);return;
+  }
   if(data.inline===current)return;
   clearTimeout(liveTimer);readerControl?.();readerControl=null;live=data.live||null;
   current=data.inline;states.clear();handed.clear();referenced=null;if(lastContext)publishState();root.replaceChildren();root.toggleAttribute('data-showai-conversation',conversational());readOptions();

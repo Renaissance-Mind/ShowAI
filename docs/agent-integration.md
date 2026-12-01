@@ -123,9 +123,9 @@ Install or update the Codex plugin from ShowAI **Settings → Agent plugins**. U
 
 For several cards, pass the first target at the top level and the others in the ordered `additionalTargets` array of the same call. Each card has its own target and description. Clicking a card opens the same destination as its main button. Codex prefers the side panel when available, then the workbench, then the ShowAI App. A dropdown lists any other available destinations. For direct navigation, call `card_navigate` and use `card_open` if it reports `unavailable`. In Qoder, the card can navigate the active ShowAI side editor, and `card_open` can open a new task tab. In Cursor IDE, the VSIX adds the native editor and `.showai-ref` file viewer. Browser-based cards offer an editor link for the host’s browser. See the [host installation and delivery guide](../plugins/showai/README.md#cursor-qoder-and-workbuddy).
 
-Local and HTTP MCP share `page_present({projectId,pageId,blockIds?})`. It captures **one source revision**, returns identity/hash/revision, and **leaves the Page unchanged**. **Complete HTML/source contain the whole Page**; blockIds only selects the inline preview. Source and build intermediates use one snapshot, and temporary build directories are cleaned on failure.
+Local and HTTP MCP share `page_present({projectId,pageId,blockIds?})`. It captures **one source revision**, returns identity/hash/revision, and **leaves the Page unchanged**. With `blockIds`, the preview and `delivery.selection.html` and `delivery.selection.source` contain the selected blocks. Share those files for an excerpt. The existing `delivery.html` and `delivery.source` contain the full Page. Source and build intermediates use one snapshot, and temporary build directories are cleaned on failure.
 
-Local delivery uses the host-configured `SHOWAI_PRESENTATION_DIR` or the runtime preview directory; HTTP delivery uses expiring artifact URLs.
+`delivery.scopes` identifies each file as `full-page` or `selected-blocks`. HTTP selection URLs give access only to that selection. Local delivery uses the host-configured `SHOWAI_PRESENTATION_DIR` or the runtime preview directory; HTTP delivery uses expiring artifact URLs.
 
 Private source is not exposed by the anonymous presentation_source tool.
 

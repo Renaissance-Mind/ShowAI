@@ -1567,11 +1567,11 @@ test("exports stay in the selected project's output subtree and skip archived si
   expect(
     JSON.parse(await readFile(join(out, "showai-site.json"), "utf8")).pages,
   ).toHaveLength(1);
-  const stale = previous.pages.find(
-    (route: { id: string }) => route.id === first.document.id,
-  );
-  if (stale.file !== "index.html")
-    await expect(access(join(out, stale.file))).rejects.toThrow();
+  for (const route of previous.pages) {
+    const bookmark = access(join(out, route.file));
+    if (route.id === first.document.id) await expect(bookmark).resolves.toBeUndefined();
+    else await expect(bookmark).rejects.toMatchObject({ code: "ENOENT" });
+  }
   await expect(
     access(join(out, "sources", `${removed.document.id}.showai.json`)),
   ).rejects.toThrow();

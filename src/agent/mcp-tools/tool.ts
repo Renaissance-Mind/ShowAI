@@ -6,10 +6,10 @@ import type {
 import type { CallToolResult, Implementation } from "@modelcontextprotocol/sdk/types.js";
 import type { ChangeContext } from "../../core/history-model";
 import type {
-  Presentation,
   PresentationDelivery,
   registerPresentationTools,
 } from "../presentation-tools";
+import type { presentPage } from "../page-presentation";
 import type { TemplateSelection } from "../template-workflow";
 import type { AgentService, errorResult } from "../service";
 import type { WorkspaceService } from "../workspace-service";
@@ -36,7 +36,7 @@ export interface McpServerOptions {
   requirePageRevision?: boolean;
   pageWriteDirectory?: string;
   storeProjectPresentation?: (
-    value: Presentation,
+    value: Awaited<ReturnType<typeof presentPage>>,
   ) => Promise<PresentationDelivery>;
 }
 

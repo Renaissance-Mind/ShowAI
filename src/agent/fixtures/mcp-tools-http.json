@@ -3206,7 +3206,7 @@
   },
   {
     "name": "page_present",
-    "description": "Present a saved Page, or selected blocks inline, and return host delivery references. display.reader is the inline preview's reader; readerReason says why it loads from the CDN. externalSnapshots lists embedded data from files outside the library; get the person's agreement before sharing those files.",
+    "description": "Present a saved Page. delivery.html and delivery.source always contain the full Page. With blockIds the inline preview shows the selected blocks; use delivery.selection.html or delivery.selection.source to share only them. display.reader identifies the preview reader. externalSnapshots lists embedded external data; get the person's agreement before sharing those files.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3249,9 +3249,9 @@
     },
     "_meta": {
       "ui": {
-        "resourceUri": "ui://showai/reader-v5.html"
+        "resourceUri": "ui://showai/reader-v6.html"
       },
-      "openai/outputTemplate": "ui://showai/reader-v5.html",
+      "openai/outputTemplate": "ui://showai/reader-v6.html",
       "openai/toolInvocation/invoking": "正在生成 ShowAI 页面",
       "openai/toolInvocation/invoked": "ShowAI 页面已就绪",
       "securitySchemes": [
@@ -3514,9 +3514,9 @@
         }
       ],
       "ui": {
-        "resourceUri": "ui://showai/reader-v5.html"
+        "resourceUri": "ui://showai/reader-v6.html"
       },
-      "openai/outputTemplate": "ui://showai/reader-v5.html",
+      "openai/outputTemplate": "ui://showai/reader-v6.html",
       "openai/toolInvocation/invoking": "正在生成 ShowAI 页面",
       "openai/toolInvocation/invoked": "ShowAI 页面已就绪"
     }

@@ -499,7 +499,9 @@
   .surface-world {
     will-change: auto;
   }
-  .surface-toolbar,
+  .surface-toolbar {
+    display: none !important;
+  }
   .surface-object-header,
   .surface-object-resize,
   .surface-inspector,

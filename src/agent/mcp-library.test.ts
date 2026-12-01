@@ -200,6 +200,18 @@ test("saved-page presentation keeps full source, selects preview and never mutat
   expect(shown.delivery.inline.startsWith(output)).toBe(true);
   expect(shown.hash).toBe(saved.hash);
   expect(shown.display.blockIds).toEqual(["visible"]);
+  expect(shown.display.previewScope).toBe("selected-blocks");
+  expect(shown.delivery.scopes).toMatchObject({ html: "full-page", source: "full-page", inline: "selected-blocks", selection: "selected-blocks" });
+  expect(shown.delivery.selection.blockIds).toEqual(["visible"]);
+  expect((result._meta as any).showai.delivery).toEqual(shown.delivery);
+  for (const file of [shown.delivery.selection.html, shown.delivery.selection.source]) {
+    const content = await readFile(file, "utf8");
+    expect(content).toContain("Visible section");
+    expect(content).not.toContain("Other section retained");
+  }
+  expect(JSON.parse(await readFile(shown.delivery.selection.source, "utf8")).selection)
+    .toEqual({ blockIds: ["visible"] });
+  expect(await readFile(shown.delivery.html, "utf8")).toContain("Other section retained");
   expect(shown.persistence.savedToProject).toBe(true);
   expect(shown.synchronization.state).toBe("not_checked");
   const source = JSON.parse(await readFile(shown.delivery.source, "utf8"));

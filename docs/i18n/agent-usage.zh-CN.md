@@ -301,11 +301,13 @@ showai publish verify --project PROJECT --url MANIFEST_URL --json
 showai publish list --limit 20 --json
 ```
 
-整页默认 spatial；`--presentation reading` 按阅读顺序呈现 Board。`--blocks` 指页面节点实例及后代，局部导出的 HTML 与伴随源 JSON 都是局部内容，不能拿来覆盖整页；整站拒绝局部选择。`page_present` 则始终提供完整 HTML/source，blockIds 只控制聊天预览。在由模型自己写 HTML 的宿主（`SHOWAI_HOST_DISPLAY=model-html`，例如 Claude Code）中，`page_present` 与 `render_document` 另外返回 `conversation`：`mode: "compact"` 带 `fragment`，原样交给宿主的 HTML 工具；`too-large` 表示整页超限，应带一到三个关键块的 `blockIds` 再调用；`unavailable` 表示运行时没有 CDN 阅读器。
+整页默认 spatial；`--presentation reading` 按阅读顺序呈现 Board。`--blocks` 指页面节点实例及后代，局部导出的 HTML 与伴随源 JSON 都是局部内容，不能拿来覆盖整页；整站拒绝局部选择。使用 `page_present` 展示已保存页面。传入 `blockIds` 后，聊天预览和 `delivery.selection.html`、`delivery.selection.source` 包含所选块。只分享选区时使用这两个文件。`delivery.html` 和 `delivery.source` 始终包含整页。在由模型自己写 HTML 的宿主（`SHOWAI_HOST_DISPLAY=model-html`，例如 Claude Code）中，`page_present` 与 `render_document` 另外返回 `conversation`：`mode: "compact"` 带 `fragment`，原样交给宿主的 HTML 工具；`too-large` 表示整页超限，应带一到三个关键块的 `blockIds` 再调用；`unavailable` 表示运行时没有 CDN 阅读器。
 
 内嵌组件与图片支持离线阅读。inline 最终 UTF-8 上限为 1,000,000 字节，会先无损压缩；超限时选择能独立理解的节点并保留完整页面。旧输出需要 `--overwrite`。导出禁止覆盖项目源与共享目录；项目的 exports 子目录可以使用。
 
 远程组件模式需要已验证的精确网址和网络。prepare 只生成文件；上传由选定托管流程执行。verify 实际获取并校验清单、字节与指纹后登记发布；register 是同等校验的别名。它们不自动发布网站。
+
+每个已发布页面都有稳定的 `<pageId>.html` 书签。ID 为 `index` 的页面使用 `pages/<pageId>.html`。`showai-site.json` 的 `homePageId` 记录 `index.html` 对应的页面。覆盖旧站时继续使用已发布的首页。首页被删除、归档或移出发布范围后，导出列表中的第一页成为首页。指定单页导出时，该页成为首页。移除最后一页后重新发布整个项目，旧页面地址会清理，首页显示暂无已发布页面。
 
 在工作台选择「导出网站 → 联网网站」时，版本号和指纹都匹配的组件会引用已验证的发布地址，其余组件随使用它们的页面打包。通过 CLI 或 MCP 显式选择远程组件时，每个组件都需要已验证的发布版本。
 

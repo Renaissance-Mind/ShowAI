@@ -496,7 +496,7 @@ export const pagePresentTool: ToolDeclaration = {
   access: "read",
   meta: readerToolMeta,
   description:
-    "Present a saved Page, or selected blocks inline, and return host delivery references. display.reader is the inline preview's reader; readerReason says why it loads from the CDN. externalSnapshots lists embedded data from files outside the library; get the person's agreement before sharing those files.",
+    "Present a saved Page. delivery.html and delivery.source always contain the full Page. With blockIds the inline preview shows the selected blocks; use delivery.selection.html or delivery.selection.source to share only them. display.reader identifies the preview reader. externalSnapshots lists embedded external data; get the person's agreement before sharing those files.",
   input: () => ({
     pageId: z.string().min(1),
     blockIds: z.array(z.string().min(1)).min(1).optional(),
@@ -514,7 +514,7 @@ export const pagePresentTool: ToolDeclaration = {
         blockIds,
         t3File: t3 && local,
       });
-      const delivery = options.storeProjectPresentation
+      const files = options.storeProjectPresentation
         ? await options.storeProjectPresentation(value)
         : (
             await writeCachedPresentation(
@@ -523,6 +523,18 @@ export const pagePresentTool: ToolDeclaration = {
               options.presentationDirectory,
             )
           ).delivery;
+      const previewScope = blockIds ? "selected-blocks" : "full-page";
+      const delivery = {
+        ...files,
+        scopes: {
+          html: "full-page",
+          source: "full-page",
+          ...(files.online && { online: "full-page" }),
+          ...(files.inline && { inline: previewScope }),
+          ...(files.compact && { compact: previewScope }),
+          ...(files.selection && { selection: "selected-blocks" }),
+        },
+      };
       const location = (await withOpenLink({}, value.pageId)) as {
         projectName?: string;
         openUrl?: string;
@@ -531,7 +543,7 @@ export const pagePresentTool: ToolDeclaration = {
         ? options.presentationDirectory ?? join(service.store.root, "local", "agent-previews")
         : undefined;
       const conversation = t3
-        ? await t3HtmlPreview(value.inline, previewDirectory, value.t3ReaderHtml)
+        ? await t3HtmlPreview(value.inline, previewDirectory, value.t3ReaderHtml, blockIds ? "delivery.selection.html for these blocks" : undefined)
         : conversationHandoff(value.compact, blockIds, display, "page_present", !!value.online);
       return {
         ...mcpSuccess({
@@ -552,6 +564,8 @@ export const pagePresentTool: ToolDeclaration = {
             onlineAvailable: !!value.online,
             compactAvailable: !!value.compact,
             fullPageAvailable: true,
+            previewScope,
+            ...(blockIds ? { note: "Share delivery.selection.html or delivery.selection.source for these blocks. delivery.html, delivery.source and any delivery.online contain the full Page." } : {}),
             ...(blockIds ? { blockIds } : {}),
           },
           ...(value.inlineError ? { inlineError: value.inlineError } : {}),

@@ -156,6 +156,143 @@ async function serve(directory: string) {
 }
 
 describe("publication and component delivery", () => {
+  it("keeps a legacy site's home and bookmarks through edits, deletion and single-page publication", async () => {
+    const root = await mkdtemp(join(tmpdir(), "showai-site-bookmarks-"));
+    roots.push(root);
+    const store = new FileStore(join(root, "library"));
+    const { id: projectId } = await store.createProject({ name: "Handbook" });
+    const guide = await store.createPage(projectId, {
+      id: "guide",
+      title: "Guide",
+    });
+    const release = await store.createPage(projectId, {
+      id: "release",
+      title: "Release",
+    });
+    const out = join(root, "site");
+    const options = {
+      root: store.root,
+      projectId,
+      out,
+      format: "site" as const,
+      templatePath: resolve("dist-portable/portable.html"),
+    };
+    await exportPage(options);
+    const manifestPath = join(out, "showai-site.json");
+    const manifest = () => readFile(manifestPath, "utf8").then(JSON.parse);
+    const first = await manifest();
+    expect(first.homePageId).toBe("release");
+    // The version-one writer used index.html as the home Page's only route.
+    delete first.homePageId;
+    delete first.inputs;
+    first.pages.find((route: { id: string }) => route.id === "release").file =
+      "index.html";
+    await writeFile(manifestPath, JSON.stringify(first));
+    await rm(join(out, "release.html"));
+    await writeFile(join(out, "custom.html"), "Existing site appendix");
+    const publish = (pageId?: string) =>
+      exportPage({ ...options, overwrite: true, pageId });
+    const updated = structuredClone(guide.document);
+    updated.content.content![0].content![0].content = [
+      { type: "text", text: "Revised guide body" },
+    ];
+    await store.savePage(projectId, "guide", updated, guide.hash);
+    expect((await store.listPages(projectId))[0].id).toBe("guide");
+    await publish();
+    const unlabeled = await manifest();
+    delete unlabeled.homePageId;
+    await writeFile(manifestPath, JSON.stringify(unlabeled));
+    await publish();
+    expect((await manifest()).homePageId).toBe("release");
+    const server = await serve(out);
+    const browser = await chromium.launch({ headless: true });
+    try {
+      const reader = await browser.newPage();
+      const visit = async (route: string, expectedId: string) => {
+        expect((await reader.goto(server.origin + "/" + route))?.status()).toBe(
+          200,
+        );
+        await reader.locator(".portable-app").waitFor();
+        expect(
+          JSON.parse((await reader.locator("#showai-data").textContent())!)
+            .document.id,
+        ).toBe(expectedId);
+      };
+      for (let publication = 0; publication < 2; publication++) {
+        await visit("index.html", "release");
+        await visit("release.html", "release");
+        await reader
+          .getByRole("navigation")
+          .getByText("Guide", { exact: true })
+          .click();
+        await reader.getByText("Revised guide body", { exact: true }).waitFor();
+        expect(new URL(reader.url()).pathname).toBe("/guide.html");
+        await publish();
+      }
+      await store.savePage(
+        projectId,
+        "release",
+        { ...release.document, archived: true },
+        release.hash,
+      );
+      await store.purgeArchived([{ kind: "page", projectId, pageId: "release" }]);
+      await publish();
+      await visit("index.html", "guide");
+      expect((await fetch(server.origin + "/release.html")).status).toBe(404);
+      expect(
+        (await fetch(server.origin + "/sources/release.showai.json")).status,
+      ).toBe(404);
+      await store.createPage(projectId, { id: "index", title: "Index of terms" });
+      await publish();
+      await visit("pages/index.html", "index");
+      await reader
+        .getByRole("navigation")
+        .getByText("Guide", { exact: true })
+        .click();
+      await reader.getByText("Revised guide body", { exact: true }).waitFor();
+      await publish("index");
+      await visit("index.html", "index");
+      await visit("pages/index.html", "index");
+      expect((await fetch(server.origin + "/guide.html")).status).toBe(404);
+      await writeFile(join(out, "guide.html"), "My own guide");
+      await expect(publish()).rejects.toThrow(/unrelated file/);
+      expect(await readFile(join(out, "guide.html"), "utf8")).toBe(
+        "My own guide",
+      );
+      expect(await readFile(join(out, "custom.html"), "utf8")).toBe(
+        "Existing site appendix",
+      );
+      expect((await manifest()).pages).toHaveLength(1);
+      for (const id of ["guide", "index"]) {
+        const record = await store.readPage(projectId, id);
+        await store.savePage(
+          projectId,
+          id,
+          { ...record.document, archived: true },
+          record.hash,
+        );
+      }
+      await expect(publish("index")).rejects.toThrow(/Page not found/);
+      await visit("index.html", "index");
+      await publish();
+      expect(await manifest()).toMatchObject({ homePageId: null, pages: [] });
+      expect((await reader.goto(server.origin + "/index.html"))?.status()).toBe(
+        200,
+      );
+      expect(await reader.locator("#showai-data").count()).toBe(0);
+      expect((await fetch(server.origin + "/pages/index.html")).status).toBe(404);
+      expect(
+        (await fetch(server.origin + "/sources/index.showai.json")).status,
+      ).toBe(404);
+      await publish();
+      expect(await readFile(join(out, "guide.html"), "utf8")).toBe(
+        "My own guide",
+      );
+    } finally {
+      await browser.close();
+    }
+  }, 60_000);
+
   it("commits verified package closures and HTTP verification receipts atomically in a versioned library", async () => {
     const f = await fixture(true);
     const prepared = await preparePublication(f.home, {

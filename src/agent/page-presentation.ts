@@ -54,7 +54,18 @@ export async function presentPage(input: {
       const previewHtml = selected
         ? await readFile(selected.path, "utf8")
         : html;
-      const preview = await inlinePresentation(previewHtml);
+      const selection =
+        selected && input.blockIds
+          ? {
+              blockIds: input.blockIds,
+              html: previewHtml,
+              source: await readFile(selected.sourcePaths[0], "utf8"),
+            }
+          : undefined;
+      const preview = await inlinePresentation(
+        previewHtml,
+        selection ? "selection" : "page",
+      );
       const online = await onlinePresentation(html);
       const compact = await compactPresentation(previewHtml);
       return {
@@ -67,6 +78,7 @@ export async function presentPage(input: {
         html,
         ...(input.t3File ? { t3ReaderHtml: previewHtml } : {}),
         source,
+        ...(selection ? { selection } : {}),
         ...preview,
         ...(online ? { online } : {}),
         ...(compact ? { compact } : {}),

@@ -41,6 +41,6 @@ Components own their schema and versioned usage/development documentation. Query
 
 Source inspection, screenshots, interaction checks and reader trials establish different evidence. Check factual support, reading order, important states, narrow layouts and static/export behavior as relevant; report untested scope.
 
-In Codex, temporary components stay inline. A successful Page creation or edit ends with an original-Page card when the connection offers `card_present`. For a reading preview, `page_present` captures one saved revision and returns full HTML/source. `blockIds` selects the conversation preview while retaining the complete delivery. Use meaningful excerpts if the inline budget is exceeded. See [Conversation display](../plugins/showai/skills/use-showai/references/host-display.md).
+In Codex, temporary components stay inline. A successful Page creation or edit ends with an original-Page card when the connection offers `card_present`. For a reading preview, `page_present` captures one saved revision and returns full HTML/source. Share `delivery.selection.html` or `delivery.selection.source` when `blockIds` selects an excerpt. Use meaningful excerpts if the inline budget is exceeded. See [Conversation display](../plugins/showai/skills/use-showai/references/host-display.md).
 
 Plugin installation, host capability refresh and current-conversation guidance loading are separate checks. Local and remote clients read the same installed Skills and bundled operation formats. Updating Skills does not upgrade an already running application or MCP server.

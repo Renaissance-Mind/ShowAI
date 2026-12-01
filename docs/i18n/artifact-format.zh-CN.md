@@ -159,7 +159,7 @@ node dist-runtime/scripts/cli.mjs export --project PROJECT --page PAGE --format 
 node dist-runtime/scripts/cli.mjs export --project PROJECT --format site --out ./site --json
 ```
 
-HTML/inline 同时保存 `.showai.json`。page_present 的 HTML/source 完整，blockIds 仅选聊天预览；page_export/CLI blocks 生成局部 HTML 和局部源。静态站点用于 HTTP 托管，单文件 HTML 可直接离线打开。
+HTML/inline 同时保存 `.showai.json`。已保存页面用 `page_present` 展示。传入 `blockIds` 后，聊天预览和 `delivery.selection.html`、`delivery.selection.source` 包含所选块。只分享选区时使用这两个文件。`delivery.html` 和 `delivery.source` 始终包含整页。 选区源文件与 `page_export` 或 CLI 导出的局部源文件都记录 `selection.blockIds`。静态站点用于 HTTP 托管，单文件 HTML 可直接离线打开。
 
 图片必须内嵌为 PNG/JPEG/GIF/WebP/AVIF。浏览器导出可下载并内嵌远程图片；来源拒绝访问、格式不支持或超限时明确失败。SVG、可执行 URL 和相对/file 图片路径不允许。源链接被点击时仍需网络。独立渲染器可使用 `npm run artifact -- examples/welcome.showai.json artifacts/welcome.html`；自定义组件需随源带编译包，项目导出会自动解析。
 

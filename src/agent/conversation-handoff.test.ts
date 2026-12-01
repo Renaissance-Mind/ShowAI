@@ -43,4 +43,6 @@ test("an oversized fragment reports its size and the selected blocks", () => {
   );
   expect(handoff).toMatchObject({ mode: "too-large", bytes: 40 * 1024 });
   expect(handoff?.next).toContain("fewer blockIds");
+  expect(handoff?.next).toContain("delivery.selection.html");
+  expect(handoff?.next).not.toContain("openUrl");
 });

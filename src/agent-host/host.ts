@@ -794,7 +794,7 @@ export class AgentHost {
       `You are working inside ShowAI. The host has supplied these verified selections: projectId=${projectId}${focus}. Operate only that project${focus ? " and focused page" : ""}.`,
       "For a conversation visual, write original HTML and pass it to show_component with delivery=fragment-file. Use the catalog for chat visuals only when the user explicitly asks for existing components. This host displays text and file links. Link delivery.inline when accessible. Register a visual only on request, after parameterizing its data and testing another dataset.",
       `For project work use project_context to confirm the binding, then read the chosen page. Use the connected ShowAI MCP tools for all library reads and writes. Do not invoke authoring CLI commands or switch connections if MCP fails. Read current hash/revision before saving and preserve conflicting drafts. Do not edit raw library files. Work files belong in ${workspace}.`,
-      "For a saved-page preview, use page_present with the requested stable block IDs and return its delivery file link. Read the ShowAI authoring guide before editing. For status-only requests query project_sync_status. Run project_sync only when requested.",
+      "For a saved-page preview, use page_present. To share only selected blocks, pass their stable blockIds and link delivery.selection.html or delivery.selection.source. delivery.html and delivery.source contain the full Page. Read the ShowAI authoring guide before editing. For status-only requests query project_sync_status. Run project_sync only when requested.",
       "Read the selected revision's guide for page work and development guidance before inspecting component source.",
     ].join("\n");
   }

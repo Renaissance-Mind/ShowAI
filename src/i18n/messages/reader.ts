@@ -4,6 +4,7 @@ export default defineMessages("reader", {
   "zh-CN": {
     draftNote: "交互预览 · 更改仅保存在此预览中",
     downloadOriginalSource: "下载原始源文件",
+    downloadSelectionSource: "下载选区源文件",
     remoteInlineBlocked: "对话内页面必须完整打包组件，不能使用远程依赖。",
     remoteLoadFailed: "远程组件无法加载，请检查网络。",
     remoteLoading: "正在校验并加载已发布的固定版本组件…",
@@ -18,6 +19,7 @@ export default defineMessages("reader", {
       "组件 {component} 的文件校验失败（SHA-256 或字节数不一致）。",
     lockedComponentMissing: "缺少页面锁定的组件 {component}，原页面未被替换。",
     emptyPage: "页面内容为空。",
+    noPublishedPages: "此站点暂无已发布页面。",
     unreadablePage: "无法读取这份页面。",
     openFailed: "无法打开页面",
     referenceSelection: "引用选区到对话（{count}）",
@@ -36,6 +38,7 @@ export default defineMessages("reader", {
     referenceHeadingPage: "ShowAI 引用 · 整页 ·《{title}》· 版本 {version}",
   },
   en: {
+    downloadSelectionSource: "Download selected blocks source",
     draftNote: "Interactive preview · Changes are kept only in this preview",
     downloadOriginalSource: "Download original source file",
     remoteInlineBlocked:
@@ -57,6 +60,7 @@ export default defineMessages("reader", {
     lockedComponentMissing:
       "Component {component} locked by this page is missing. The original page was not replaced.",
     emptyPage: "The page is empty.",
+    noPublishedPages: "This site has no published pages.",
     unreadablePage: "Couldn't read this page.",
     openFailed: "Couldn't open page",
     referenceSelection: "Reference selection in chat ({count})",

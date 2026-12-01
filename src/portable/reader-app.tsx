@@ -110,7 +110,8 @@ function downloadSource(
   );
   const link = window.document.createElement("a");
   link.href = url;
-  link.download = `${document.title.replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "page"}.showai.json`;
+  const name = document.title.replace(/[^\p{L}\p{N} _-]/gu, "").trim() || "page";
+  link.download = `${name}${selection ? ".selection" : ""}.showai.json`;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -282,7 +283,7 @@ function ArtifactReader({
               }}
             >
               <Download size={15} />{" "}
-              {draftPreview
+              {artifact.selection ? t("downloadSelectionSource") : draftPreview
                 ? t("downloadOriginalSource")
                 : tc("downloadSource")}
             </button>
