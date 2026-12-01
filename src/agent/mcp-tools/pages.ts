@@ -78,7 +78,7 @@ export const pageTools: ToolDeclaration[] = [
     access: "read",
     operation: pageRead,
     description: ({ localFiles }) =>
-      `Read Page JSON/image/html; capture and inspection follow the installed use-showai Skill.${
+      `Read Page JSON/image/html. Structured outlines return binding identities and versions. Use blockIds or detail:"full" for bound rows. Capture and inspection follow the installed use-showai Skill.${
         localFiles
           ? " out writes a file."
           : ""

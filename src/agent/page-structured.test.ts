@@ -17,7 +17,14 @@ it("preserves list numbering, nested items and manual line breaks when an Agent 
   ].join("\n");
   const document = blocksDocument([{ kind: "text", data: { format: "markdown", content: input } }], "Procedure");
   const { markdown } = structuredContent(document);
-  const original = markdownToRichText(input).content;
-  const readback = markdownToRichText(markdown).content;
-  expect(readback.slice(-original!.length)).toEqual(original);
+  const original = markdownToRichText(input).content ?? [];
+  const readback = markdownToRichText(markdown).content ?? [];
+  expect(original).toHaveLength(3);
+  expect(readback.slice(-original.length)).toEqual(original);
+});
+
+it("indents child lists under a two-digit ordered marker", () => {
+  const input = "19. Draft\n    - Proofread\n20. Publish";
+  const document = blocksDocument([{ kind: "text", data: { content: input } }]);
+  expect(structuredContent(document).markdown).toMatch(/19\. Draft\n+ {4}- Proofread\n+20\. Publish/);
 });

@@ -203,7 +203,12 @@ export const pageReadSchema = z
 export type PageReadOptions = z.input<typeof pageReadSchema>;
 export type ReadingOptions = z.output<typeof pageReadSchema>;
 export type ReadingAction = z.output<typeof readingActionSchema>;
-export interface ReadIdentity {
+function outlineBinding(binding: BindingRead) {
+  const { blockId, kind, projectId, datasetId, name, hash, revision, status, error } = binding;
+  return { blockId, kind, projectId, datasetId, name, hash, revision, status, error };
+}
+
+export interface ReadIdentity<Binding = BindingRead> {
   snapshotId?: string;
   sourceHash?: string;
   currentHash?: string;
@@ -220,7 +225,7 @@ export interface ReadIdentity {
   blockIds?: string[];
   view: (typeof READ_VIEWS)[number];
   componentRefs: { id: string; version: string; integrity?: string }[];
-  bindings?: BindingRead[];
+  bindings?: Binding[];
   references?: import("../core/library-index").PageReferences;
   comments?: ReturnType<typeof agentCommentView>;
   datasetBases?: Record<string, string>;
@@ -253,7 +258,7 @@ export interface StructuredRead extends ReadIdentity {
 
 export type PageReadResult =
   | StructuredRead
-  | (ReadIdentity & {
+  | (ReadIdentity<BindingRead | ReturnType<typeof outlineBinding>> & {
       format?: "markdown" | "outline";
       markdown?: string;
       outline?: OutlineItem[];
@@ -379,34 +384,42 @@ export async function readPageView(
       "The page changed since the preceding read. Read the current structured view before continuing.",
       { currentHash: record.hash },
     );
-  const sourceBytes =
+  const defaultRead =
     options.view === "structured" &&
     options.detail === undefined &&
     !options.blockIds &&
     !options.out &&
     !options.snapshotId &&
     !options.actions.length &&
-    options.rendered !== true
-      ? Buffer.byteLength(JSON.stringify(record.document))
-      : 0;
-  const large = sourceBytes > DEFAULT_READ_BYTES;
-  const detail =
-    options.detail ??
-    (large || options.offset !== undefined || options.limit !== undefined
-      ? "outline"
-      : "full");
+    options.rendered !== true;
+  const sourceBytes = defaultRead
+    ? Buffer.byteLength(JSON.stringify(record.document))
+    : 0;
+  const outlineOnly =
+    options.detail === "outline" ||
+    options.offset !== undefined ||
+    options.limit !== undefined ||
+    sourceBytes > DEFAULT_READ_BYTES;
   const document = options.blockIds
     ? selectDocumentBlocks(record.document, options.blockIds)
     : record.document;
   const shared = await resolveDocumentDatasets(store, projectId, document, {
-    includeProps: true,
+    includeProps: !outlineOnly,
     remember: true,
+    outlineOnly,
   });
   const resolved = shared.document;
-  const resources = await describeResources(resolved);
+  const bindingBytes =
+    defaultRead && !outlineOnly && shared.bindings.length
+      ? Buffer.byteLength(JSON.stringify(shared.bindings))
+      : 0;
+  const readBytes = sourceBytes + bindingBytes;
+  const large = readBytes > DEFAULT_READ_BYTES;
+  const outline = outlineOnly || large;
+  const resources = await describeResources(outline ? document : resolved);
   const sourceOnly =
     options.view === "structured" &&
-    (detail === "outline" ||
+    (outline ||
       options.rendered === false ||
       !!options.snapshotId);
   if (sourceOnly && options.actions.length)
@@ -417,7 +430,21 @@ export async function readPageView(
   const components = sourceOnly
     ? []
     : await resolveDocumentComponents(store.root, resolved, projectId);
+  const content = structuredContent(resolved, { markdown: !outline });
+  const window = outline
+    ? outlineWindow(
+        content.outline,
+        resolved.content.attrs?.id,
+        options.offset ?? 0,
+        options.limit ?? (large ? LARGE_OUTLINE_BLOCKS : undefined),
+      )
+    : undefined;
+  const visibleIds = window?.paged ? new Set(window.outline.map((item) => item.id)) : undefined;
+  const bindings = visibleIds
+    ? shared.bindings.filter((binding) => visibleIds.has(binding.blockId))
+    : shared.bindings;
   const commentView = agentCommentView(record.document, options.blockIds);
+  const datasetBases = datasetBasesFor(projectId, bindings);
   const identity: ReadIdentity = {
     ...(captured
       ? {
@@ -436,12 +463,10 @@ export async function readPageView(
     hash: record.hash,
     ...(record.revision ? { revision: record.revision } : {}),
     view: options.view,
-    ...(shared.bindings.length
+    ...(bindings.length
       ? {
-          bindings: shared.bindings,
-          ...(datasetBasesFor(projectId, shared.bindings)
-            ? { datasetBases: datasetBasesFor(projectId, shared.bindings) }
-            : {}),
+          bindings,
+          ...(datasetBases ? { datasetBases } : {}),
         }
       : {}),
     ...(resources.length ? { resources } : {}),
@@ -461,14 +486,11 @@ export async function readPageView(
         })),
   };
   const { out: _out, overwrite: _overwrite, ...state } = options;
-  const content = structuredContent(resolved);
-  if (options.view === "structured" && detail === "outline") {
-    const window = outlineWindow(
-      content.outline,
-      resolved.content.attrs?.id,
-      options.offset ?? 0,
-      options.limit ?? (large ? LARGE_OUTLINE_BLOCKS : undefined),
-    );
+  if (window) {
+    const outlineIdentity = {
+      ...identity,
+      ...(bindings.length ? { bindings: bindings.map(outlineBinding) } : {}),
+    };
     const outlineMarkdown = `# ${identity.title}\n\n${window.outline.map((node) => `${"  ".repeat(node.depth)}- ${node.title || node.type} [${node.id}]`).join("\n")}`;
     const paging = {
       ...(window.paged
@@ -484,7 +506,7 @@ export async function readPageView(
         ? {
             omitted: {
               fields: ["document", "markdown", "computed"],
-              reason: `The page source is ${Math.ceil(sourceBytes / 1024)} KiB, over the ${DEFAULT_READ_BYTES / 1024} KiB default read, so this read lists its outline${window.nextOffset !== undefined ? ` (top-level blocks ${options.offset ?? 0}–${window.nextOffset - 1} of ${window.blockCount})` : ""}.`,
+              reason: `The page source and binding data total ${Math.ceil(readBytes / 1024)} KiB, over the ${DEFAULT_READ_BYTES / 1024} KiB default read, so this read lists its outline${window.nextOffset !== undefined ? ` (top-level blocks ${options.offset ?? 0}–${window.nextOffset - 1} of ${window.blockCount})` : ""}.`,
               next: 'Read the blocks you need with blockIds (up to 100 ids from the outline), continue the outline with offset:nextOffset, or pass detail:"full" for the whole source in one reply; out writes it to a file on local connections.',
             },
           }
@@ -493,14 +515,14 @@ export async function readPageView(
     const result =
       options.format === "markdown"
         ? {
-            ...identity,
+            ...outlineIdentity,
             format: "markdown" as const,
             markdown: outlineMarkdown,
             outline: window.outline,
             ...paging,
           }
         : {
-            ...identity,
+            ...outlineIdentity,
             format: "outline" as const,
             outline: window.outline,
             ...paging,

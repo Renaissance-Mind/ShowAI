@@ -202,6 +202,8 @@ showai guide catalog --json
 
 ## 项目与页面
 
+用 `pages read --detail outline` 查看块 ID 和绑定数据集的身份、版本。页面源与绑定数据合计超过 256 KiB 时，默认结构化读取返回大纲。指定块或传 `--detail full` 可读取具体值。Markdown 读回保留编号、嵌套列表和手动换行。
+
 用户指定的项目优先。`projects list` 是只读发现；`projects current` 会解析或创建宿主目录所属项目，不能用它代替只读查找。`--source-directory` 明确提供宿主目录；否则使用最近 Git 根目录或当前目录。路径会解析到真实绝对位置。
 
 ```sh

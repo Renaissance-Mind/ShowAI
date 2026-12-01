@@ -25,7 +25,7 @@ python3 <show-document Skill 目录>/scripts/check_plan.py <规划路径>
 
 ## 续改与简化情形
 
-- **续改已有作品**：先 `page_read({projectId,pageId,rendered:false,response:"source"})` 读回原 Page，取它的 `templateContext`（源超过 256 KiB 的大页这样读只返回大纲窗口，要取 `templateContext` 时加 `detail:"full"`，本机连接也可用 `out` 写入文件再读），并在记录目录中查找 `presentation-plan.json` 里写有这个 `pageId` 的记录；找到就沿用其中的读者简报、规划和设计稿，只重做受影响的部分；找不到时从页面本身和用户说明反推，新建一个记录文件夹：`brief.md` 标明内容是反推的，`presentation-plan.json` 只为本次要改的部分写节点和幕（含现有块的 `blockIds`），`check_plan` 与评审以这部分为准。
+- **续改已有作品**：先 `page_read({projectId,pageId,rendered:false,response:"source"})` 读回原 Page，取它的 `templateContext`（页面源与绑定数据合计超过 256 KiB 的大页这样读只返回大纲窗口，要取 `templateContext` 时加 `detail:"full"`，本机连接也可用 `out` 写入文件再读），并在记录目录中查找 `presentation-plan.json` 里写有这个 `pageId` 的记录；找到就沿用其中的读者简报、规划和设计稿，只重做受影响的部分；找不到时从页面本身和用户说明反推，新建一个记录文件夹：`brief.md` 标明内容是反推的，`presentation-plan.json` 只为本次要改的部分写节点和幕（含现有块的 `blockIds`），`check_plan` 与评审以这部分为准。
 - **局部小改**：只改一两处措辞、数字或样式的局部小改不新建记录，有原记录时在它的 `review.md` 追加一行；改动涉及讲解顺序、增删部分或重做画面时按续改处理。
 - **无本机记录目录**：`workRecords.available` 为 false 时（例如远程连接）不落盘，记录写在对话里，交付时说明。几句话就能写完的简单任务，可以只写一个 `brief.md` 或写在对话里。
 - **存储边界**：记录是这台设备上的工作材料，不随页面同步或导出；交付时告诉用户记录文件夹的位置。

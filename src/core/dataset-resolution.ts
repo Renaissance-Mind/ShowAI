@@ -1,9 +1,9 @@
 import { withDerivedDatabases } from "./database-derive";
 import {
+  bindingOutlineTitle,
   componentProps,
   readBinding,
   resolveBinding,
-  snapshotBinding,
   withComponentProps,
   type BindingIssue,
 } from "../datasets/binding.mjs";
@@ -147,7 +147,7 @@ export async function resolveDocumentDatasets(
   store: FileStore,
   projectId: string,
   document: ShowDocument,
-  options: { includeProps?: boolean; remember?: boolean } = {},
+  options: { includeProps?: boolean; remember?: boolean; outlineOnly?: boolean } = {},
 ): Promise<{ document: ShowDocument; bindings: BindingRead[] }> {
   const bound: { node: ShowDocument["content"] }[] = [];
   walk(document.content, (node) => {
@@ -156,7 +156,7 @@ export async function resolveDocumentDatasets(
   }, { scope: "content" });
   if (!bound.length)
     return {
-      document: await withDerivedDatabases(store, projectId, document),
+      document: options.outlineOnly ? document : await withDerivedDatabases(store, projectId, document),
       bindings: [],
     };
   const datasets = new DatasetStore(store);
@@ -262,6 +262,11 @@ export async function resolveDocumentDatasets(
       warnings: record.warnings,
     });
     try {
+      if (options.outlineOnly) {
+        const title = bindingOutlineTitle(kind, node.attrs!.data, record.dataset.value);
+        replacements.set(blockId, withComponentProps(kind, node.attrs!.data, { title }, null));
+        continue;
+      }
       const resolved = resolveBinding(
         kind,
         node.attrs!.data,
@@ -283,11 +288,7 @@ export async function resolveDocumentDatasets(
             item.source ? formatPath(item.source) : "",
           ]),
         );
-      const snapshot = snapshotBinding(
-        kind,
-        node.attrs!.data,
-        record.dataset.value,
-      );
+      const snapshot = withComponentProps(kind, node.attrs!.data, resolved.props, null);
       replacements.set(blockId, snapshot);
       if (origin || record.transform)
         read.snapshotBytes = Math.max(
@@ -323,6 +324,7 @@ export async function resolveDocumentDatasets(
       if (value) await baselines.remember(key.split("/")[0], value);
     }
   }
+  if (options.outlineOnly) return { document: snapshot, bindings };
   const selfDatasets = new Map<string, string>();
   for (const { node } of bound) {
     const binding = readBinding(node.attrs!.data)!;

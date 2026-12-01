@@ -280,6 +280,8 @@ Built-in renderer source is maintained in the ShowAI repository. Compiled-only i
 
 ## Edit pages safely
 
+Use `pages read --detail outline` to find block IDs. Each binding summary identifies its dataset and version. The default structured read switches to an outline when the page source and binding data together exceed 256 KiB. Request selected blocks or `--detail full` to read their values. Markdown output preserves nested numbering and manual line breaks.
+
 ```sh
 showai pages create --project PROJECT --input page.showai.json --json
 showai pages read PAGE --project PROJECT --json
