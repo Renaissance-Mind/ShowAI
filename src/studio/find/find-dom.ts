@@ -10,7 +10,7 @@ import {
 
 const TEXT_ROOT = ".ProseMirror, .portable-content";
 const SKIPPED =
-  '[contenteditable="false"], .portable-widget, [aria-hidden="true"], [data-surface-ui], svg, canvas, script, style, template, textarea, input, button, select';
+  '.stepper-print-title, [contenteditable="false"], .portable-widget, [aria-hidden="true"], [data-surface-ui], svg, canvas, script, style, template, textarea, input, button, select';
 const BLOCKS = new Set([
   "P",
   "H1",
@@ -43,14 +43,21 @@ interface Piece {
   node: Text;
   start: number;
 }
-export interface TextSegment {
+interface ReaderSegment {
   text: string;
   pieces: Piece[];
-  root: HTMLElement;
 }
+
+interface EditorSegment {
+  text: string;
+  editor: Editor;
+  from: number;
+}
+
+type TextSegment = ReaderSegment | EditorSegment;
 export interface PageMatch extends SegmentMatch {
   range: Range;
-  root: HTMLElement;
+  edit: (EditorRange & { editor: Editor }) | null;
 }
 
 const visible = (element: Element) =>
@@ -58,55 +65,75 @@ const visible = (element: Element) =>
     ? element.checkVisibility()
     : element.getClientRects().length > 0;
 
-export function collectSegments(container: HTMLElement): TextSegment[] {
+function collectSegments(container: HTMLElement): TextSegment[] {
   const segments: TextSegment[] = [];
-  let current: TextSegment | null = null;
-  const end = () => {
-    if (current?.text) segments.push(current);
-    current = null;
-  };
-  const visit = (element: Element, root: HTMLElement | null) => {
-    for (let child = element.firstChild; child; child = child.nextSibling) {
-      if (child.nodeType === Node.TEXT_NODE) {
-        if (!root) continue;
-        const node = child as Text;
-        const value = node.data;
-        if (!value) continue;
-        if (current?.root !== root) {
-          end();
-          current = { text: "", pieces: [], root };
-        }
-        const segment: TextSegment = current!;
-        segment.pieces.push({ node, start: segment.text.length });
-        segment.text += value;
-        continue;
+  let reader: ReaderSegment | null = null;
+
+  function visitEditor(editor: Editor) {
+    editor.state.doc.descendants((node, pos) => {
+      if (node.isText) {
+        const previous = segments.at(-1);
+        if (
+          previous &&
+          "editor" in previous &&
+          previous.editor === editor &&
+          previous.from + previous.text.length === pos
+        )
+          previous.text += node.text;
+        else segments.push({ editor, from: pos, text: node.text! });
+      } else if (
+        ["pageModule", "widget", "inlineWidget"].includes(node.type.name)
+      ) {
+        // Embedded modules own their editors. Visit them at the atom's position.
+        const dom = editor.view.nodeDOM(pos);
+        if (dom instanceof HTMLElement && dom.querySelector(TEXT_ROOT))
+          visit(dom, false);
       }
-      if (child.nodeType !== Node.ELEMENT_NODE) continue;
-      const next = child as Element;
-      const isRoot = next.matches(TEXT_ROOT);
-      if (!isRoot && root && next.matches(SKIPPED)) {
-        if (next.querySelector(TEXT_ROOT)) {
-          end();
-          visit(next, null);
-          end();
-        }
-        continue;
-      }
-      const block = isRoot || BLOCKS.has(next.tagName);
-      if (block) {
-        end();
-        if (!visible(next)) continue;
-      }
-      visit(next, isRoot ? (next as HTMLElement) : root);
-      if (block) end();
+    });
+  }
+
+  function visit(element: Element, inReader: boolean) {
+    if (element.matches(".ProseMirror")) {
+      const editor = (element as HTMLElement & { editor?: Editor }).editor;
+      if (editor && !editor.isDestroyed) visitEditor(editor);
+      reader = null;
+      return;
     }
-  };
-  visit(container, container.matches(TEXT_ROOT) ? container : null);
-  end();
+    const isRoot = element.matches(".portable-content");
+    const block = isRoot || BLOCKS.has(element.tagName);
+    if (block) reader = null;
+    if (inReader && !isRoot && element.matches(SKIPPED)) {
+      reader = null;
+      if (!element.querySelector(TEXT_ROOT)) return;
+      inReader = false;
+    }
+    if (
+      block &&
+      !visible(element) &&
+      !element.closest(
+        ".portable-toggle-body, .stepper-step, .toggle-body, [data-step]",
+      )
+    )
+      return;
+    inReader ||= isRoot;
+    for (const child of element.childNodes) {
+      if (child instanceof Element) visit(child, inReader);
+      else if (inReader && child instanceof Text && child.data) {
+        if (!reader) {
+          reader = { text: "", pieces: [] };
+          segments.push(reader);
+        }
+        reader.pieces.push({ node: child, start: reader.text.length });
+        reader.text += child.data;
+      }
+    }
+    if (block) reader = null;
+  }
+  visit(container, false);
   return segments;
 }
 
-function boundary(segment: TextSegment, offset: number, isEnd: boolean) {
+function boundary(segment: ReaderSegment, offset: number, isEnd: boolean) {
   const { pieces } = segment;
   let low = 0,
     high = pieces.length - 1;
@@ -125,6 +152,7 @@ export function findInPage(
   query: string,
   options: FindOptions,
 ): PageMatch[] {
+  if (!query) return [];
   const segments = collectSegments(container);
   return findInSegments(
     segments.map((segment) => segment.text),
@@ -132,31 +160,23 @@ export function findInPage(
     options,
   ).map((match) => {
     const segment = segments[match.segment];
+    const range = container.ownerDocument.createRange();
+    if ("editor" in segment) {
+      const { editor } = segment;
+      const from = segment.from + match.start,
+        to = segment.from + match.end;
+      const start = editor.view.domAtPos(from, 1),
+        end = editor.view.domAtPos(to, -1);
+      range.setStart(start.node, start.offset);
+      range.setEnd(end.node, end.offset);
+      return { ...match, range, edit: { editor, from, to } };
+    }
     const start = boundary(segment, match.start, false);
-    const finish = boundary(segment, match.end, true);
-    const range = document.createRange();
+    const end = boundary(segment, match.end, true);
     range.setStart(start.node, start.offset);
-    range.setEnd(finish.node, finish.offset);
-    return { ...match, range, root: segment.root };
+    range.setEnd(end.node, end.offset);
+    return { ...match, range, edit: null };
   });
-}
-
-type EditorElement = HTMLElement & { editor?: Editor };
-
-export function editableEditor(match: PageMatch): Editor | null {
-  const editor = (match.root as EditorElement).editor;
-  return editor && !editor.isDestroyed && editor.isEditable ? editor : null;
-}
-
-function editorRange(editor: Editor, match: PageMatch): EditorRange | null {
-  const { view, state } = editor;
-  const { range } = match;
-  if (!view.dom.contains(range.startContainer)) return null;
-  const from = view.posAtDOM(range.startContainer, range.startOffset);
-  const to = view.posAtDOM(range.endContainer, range.endOffset);
-  if (to <= from || state.doc.textBetween(from, to) !== range.toString())
-    return null;
-  return { from, to };
 }
 
 let replacementGroup = 0;
@@ -164,16 +184,24 @@ let replacementGroup = 0;
 export function replaceMatches(matches: readonly PageMatch[], text: string) {
   const byEditor = new Map<Editor, EditorRange[]>();
   for (const match of matches) {
-    const editor = editableEditor(match);
-    const range = editor && editorRange(editor, match);
-    if (!editor || !range) continue;
+    const edit = match.edit;
+    if (!edit || edit.editor.isDestroyed || !edit.editor.isEditable) continue;
+    const { editor } = edit;
     const ranges = byEditor.get(editor) ?? [];
-    ranges.push(range);
+    ranges.push(edit);
     byEditor.set(editor, ranges);
   }
   const group = `find-replace:${++replacementGroup}`;
   let replaced = 0;
-  for (const [editor, ranges] of byEditor) {
+  // A host transaction publishes its embedded modules too. Apply it before the
+  // modules' own transactions, even when the first text match is inside one.
+  const editors = [...byEditor].sort(([a], [b]) =>
+    a.view.dom.compareDocumentPosition(b.view.dom) &
+    Node.DOCUMENT_POSITION_FOLLOWING
+      ? -1
+      : 1,
+  );
+  for (const [editor, ranges] of editors) {
     const tr = editor.state.tr;
     for (const range of replacementOrder(ranges)) {
       tr.insertText(text, range.from, range.to);
@@ -208,7 +236,10 @@ export function paintMatches(matches: readonly PageMatch[], current: number) {
     ),
   );
   if (matches[current])
-    highlights.set("showai-find-current", new Highlight(matches[current].range));
+    highlights.set(
+      "showai-find-current",
+      new Highlight(matches[current].range),
+    );
   else highlights.delete("showai-find-current");
 }
 

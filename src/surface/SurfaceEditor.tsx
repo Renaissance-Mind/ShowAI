@@ -288,7 +288,7 @@ function SurfaceEditor({
     });
   }, [geometry]);
   const commit = useCallback(
-    (value: ShowDocument, group = "", nativeAction?:NativeInkHistoryAction, recordHistory=true, authoring=true, publish=true) => {
+    (value: ShowDocument, group: string | { command: string } = "", nativeAction?:NativeInkHistoryAction, recordHistory=true, authoring=true, publish=true) => {
       if (latestReadOnly.current) return;
       const before = current.current;
       if (value.content !== before.content) value = rebaseCommentAnchors(before, value);
@@ -310,7 +310,9 @@ function SurfaceEditor({
       }
       const stack = history.current,
         now = Date.now();
-      if (recordHistory&&(nativeAction || !group || group !== stack.group || now - stack.at > 800)) {
+      const groupId = typeof group === "string" ? group : group.command;
+      const expired = typeof group === "string" && now - stack.at > 800;
+      if (recordHistory&&(nativeAction || !groupId || groupId !== stack.group || expired)) {
         const snapshot=nativeAction&&next===before?(owner?owner.snapshot(before) as ContainerDocument:{...before}):before;
         stack.past.push(snapshot);
         if(nativeAction)inkActions.current.set(snapshot,nativeAction);
@@ -318,7 +320,7 @@ function SurfaceEditor({
       }
       if(recordHistory){
         for(const discarded of stack.future)inkActions.current.delete(discarded);
-        stack.future = [];stack.group=group;stack.at=now;
+        stack.future = [];stack.group=groupId;stack.at=now;
       }
       else rebaseHistory(before,next);
       pinHistory(owner);
@@ -744,9 +746,9 @@ reservePortable.current = (options) => {
       if (renderModule) {
         const converted=fromPageEditorDraft(value,source);source=converted.document;value=converted.content;
       }
-      const group =
-        options?.historyGroup ??
-        (options?.separateHistory ? "" : `text:${parentId}`);
+      const group = options?.historyGroup
+        ? { command: options.historyGroup }
+        : options?.separateHistory ? "" : `text:${parentId}`;
       if (kind === "children")
         commit(
           replaceChildren(source, parentId, ids, value.content ?? [],{normalize:false}),

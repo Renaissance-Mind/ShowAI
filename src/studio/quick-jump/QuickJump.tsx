@@ -27,7 +27,6 @@ import {
 import { flushSync } from "react-dom";
 import { componentWidgetData } from "../../contract/contract";
 import { requestNavigation } from "../../document/page-link.mjs";
-import type { SearchResult } from "../../core/library-index";
 import type { ProjectSummary } from "../../core/model";
 import type { EditorControls } from "../../surface/EditorControls";
 import { desktop } from "../../host/bridge";
@@ -46,6 +45,7 @@ import {
 } from "./registry";
 import {
   builtinSources,
+  type ContentHits,
   type QuickJumpContext,
   type WorkbenchCommand,
 } from "./sources";
@@ -127,18 +127,14 @@ export default function QuickJump({
         commands: t("group.commands"),
         components: t("group.components"),
       },
-      searchContent: (value) =>
-        new Promise<void>((resolve) => setTimeout(resolve, 160)).then(() =>
-          latestQuery.current.trim() !== value
-            ? []
-            : desktop
-                .invoke<{ items: SearchResult[] }>("library:search", {
-                  query: value,
-                  kind: "page",
-                  limit: 12,
-                })
-                .then((result) => result.items),
-        ),
+      searchContent: async (value, cursor, signal) => {
+        if (!cursor) await new Promise<void>((resolve) => setTimeout(resolve, 160));
+        if (signal?.aborted || latestQuery.current.trim() !== value)
+          return { items: [], nextCursor: null };
+        return desktop.invoke<ContentHits>("library:search", {
+          query: value, kind: "page", distinctPages: true, limit: 12, cursor,
+        });
+      },
       openPage: (target) => {
         requestNavigation(window, target);
       },

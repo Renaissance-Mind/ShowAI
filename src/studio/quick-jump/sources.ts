@@ -3,7 +3,7 @@ import type {
   PageSummary,
   ProjectSummary,
 } from "../../core/model";
-import type { SearchResult } from "../../core/library-index";
+import type { LibraryIndex } from "../../core/library-index";
 import type { CatalogComponent } from "../../core/component-categories";
 import type { CompiledComponent } from "../../contract/types";
 import {
@@ -30,6 +30,8 @@ export interface WorkbenchCommand {
   run: () => void | Promise<unknown>;
 }
 
+export type ContentHits = Pick<Awaited<ReturnType<LibraryIndex["search"]>>, "items" | "nextCursor">;
+
 export interface QuickJumpContext {
   projects: readonly ProjectSummary[];
   pages: Readonly<Record<string, { pages: readonly PageSummary[] } | undefined>>;
@@ -40,7 +42,7 @@ export interface QuickJumpContext {
     "pages" | "folders" | "projects" | "content" | "commands" | "components",
     string
   >;
-  searchContent: (query: string) => Promise<readonly SearchResult[]>;
+  searchContent: (query: string, cursor?: string, signal?: AbortSignal) => Promise<ContentHits>;
   openPage: (target: {
     projectId: string;
     pageId: string;
@@ -211,50 +213,58 @@ export const projectsSource: QuickJumpSource<QuickJumpContext, DirectoryData> =
       context.openDirectory(item.data.projectId, item.data.folderId),
   };
 
+const contentLimit = 6;
 export const contentSource: QuickJumpSource<QuickJumpContext, PageData> = {
   id: "content",
   label: (context) => context.labels.content,
   matched: true,
-  search: async (query, context) => {
+  limit: contentLimit,
+  search: async (query, context, request) => {
     if (query.trim().length < 2) return [];
-    const results = await context.searchContent(query.trim());
     const items: QuickJumpItem<PageData>[] = [];
-    const seen = new Set<string>();
-    for (const result of results) {
-      const match = result.path.match(
-        /^projects\/([^/]+)\/pages\/([^/]+)\.json$/,
-      );
-      if (!match) continue;
-      const [, projectId, pageId] = match;
-      const page = context.pages[projectId]?.pages.find(
-        (entry) => entry.id === pageId,
-      );
-      if (!page || page.archived) continue;
-      const key = `${projectId}/${pageId}/${result.blockId ?? ""}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const location = locate(context.projects, projectId, page.parentId);
-      if (!location) continue;
-      items.push({
-        key,
-        identity: `page:${projectId}/${pageId}`,
-        title: page.title,
-        path: location.path,
-        icon: "content",
-        ...(page.icon ? { emoji: page.icon } : {}),
-        preview: {
-          projectId,
-          pageId,
-          updatedAt: page.updatedAt,
-          hash: page.hash,
-        },
-        data: {
-          projectId,
-          pageId,
-          ...(result.blockId ? { blockId: result.blockId } : {}),
-        },
-      });
-    }
+    const seen = new Set(request?.shown);
+    let cursor: string | null = null;
+    do {
+      const batch = await context.searchContent(query.trim(), cursor ?? undefined, request?.signal);
+      cursor = batch.nextCursor;
+      for (const result of batch.items) {
+        const match = result.path.match(
+          /^projects\/([^/]+)\/pages\/([^/]+)\.json$/,
+        );
+        if (!match) continue;
+        const [, projectId, pageId] = match;
+        const identity = `page:${projectId}/${pageId}`;
+        if (seen.has(identity)) continue;
+        seen.add(identity);
+        const page = context.pages[projectId]?.pages.find(
+          (entry) => entry.id === pageId,
+        );
+        if (!page || page.archived) continue;
+        const key = `${projectId}/${pageId}/${result.blockId ?? ""}`;
+        const location = locate(context.projects, projectId, page.parentId);
+        if (!location) continue;
+        items.push({
+          key,
+          identity,
+          title: page.title,
+          path: location.path,
+          icon: "content",
+          ...(page.icon ? { emoji: page.icon } : {}),
+          preview: {
+            projectId,
+            pageId,
+            updatedAt: page.updatedAt,
+            hash: page.hash,
+          },
+          data: {
+            projectId,
+            pageId,
+            ...(result.blockId ? { blockId: result.blockId } : {}),
+          },
+        });
+        if (items.length === contentLimit) return items;
+      }
+    } while (cursor && !request?.signal.aborted);
     return items;
   },
   run: (item, context) =>

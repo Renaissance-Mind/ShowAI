@@ -70,6 +70,8 @@ export interface SearchOptions {
   kind?: "page" | "component" | "template" | "project" | "source";
   limit?: number;
   cursor?: string;
+  /** Return one hit per live page, preferring its best matching block. */
+  distinctPages?: boolean;
 }
 
 function cjkTokens(text: string, query = false): string[] {
@@ -794,7 +796,10 @@ export class LibraryIndex {
         ) || null;
       const key = createHash("sha256")
         .update(
-          JSON.stringify([revision, input.query, input.projectId, input.kind]),
+          JSON.stringify([
+            revision, input.query, input.projectId, input.kind,
+            ...(input.distinctPages ? ["pages"] : []),
+          ]),
         )
         .digest("hex");
       let offset = 0;
@@ -825,21 +830,35 @@ export class LibraryIndex {
         filters.push("r.kind=?");
         parameters.push(input.kind);
       }
-      const where = filters.join(" AND ");
+      let from = "FROM search JOIN resources r ON search.id=r.id";
+      if (input.distinctPages) {
+        from += " JOIN pages p ON p.path=r.path";
+        filters.push("p.archived=0");
+      }
+      const matching = `${from} WHERE ${filters.join(" AND ")}`;
       const total = Number(
         db
           .prepare(
-            `SELECT count(*) AS total FROM search JOIN resources r ON search.id=r.id WHERE ${where}`,
+            `SELECT count(${input.distinctPages ? "DISTINCT r.path" : "*"}) AS total ${matching}`,
           )
           .get(...parameters)!.total,
       );
-      const results = db
-        .prepare(
-          `SELECT r.*, bm25(search,0,8,1,0.5) AS score,
-        snippet(search,2,'[',']','…',24) AS snippet FROM search JOIN resources r ON search.id=r.id
-        WHERE ${where} ORDER BY score,r.id LIMIT ? OFFSET ?`,
-        )
-        .all(...parameters, limit, offset);
+      const score = "bm25(search,0,8,1,0.5)";
+      const snippet = "snippet(search,2,'[',']','…',24)";
+      const sql = input.distinctPages
+        ? `WITH matches AS MATERIALIZED (
+             SELECT search.rowid AS ft,r.id,r.path,r.block_id IS NULL AS title_only,${score} AS score ${matching}
+           ), ranked AS (
+             SELECT ft,id,score,row_number() OVER (PARTITION BY path ORDER BY title_only,score,id) AS position FROM matches
+           ), hits AS (
+             SELECT ft,id,score FROM ranked WHERE position=1 ORDER BY score,id LIMIT ? OFFSET ?
+           )
+           SELECT r.*,hits.score,${snippet} AS snippet FROM hits
+           JOIN resources r ON r.id=hits.id JOIN search ON search.rowid=hits.ft
+           WHERE search MATCH ? ORDER BY hits.score,r.id`
+        : `SELECT r.*,${score} AS score,${snippet} AS snippet ${matching} ORDER BY score,r.id LIMIT ? OFFSET ?`;
+      const results = db.prepare(sql)
+        .all(...parameters, limit, offset, ...(input.distinctPages ? [expression] : []));
       const items = results.map((row): SearchResult => ({
         id: String(row.id),
         kind: String(row.kind),

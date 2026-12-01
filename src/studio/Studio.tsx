@@ -139,25 +139,6 @@ export default function Studio() {
   } | null>(null);
   const appearance = useAppearancePreference();
   const page = usePage(info?.home);
-  const findKey =
-    view === "page" && page.draft
-      ? page.draft.id
-      : view === "docs" && docPage && docPage.id !== WELCOME_DOC
-        ? `docs:${docPage.id}`
-        : null;
-  const find = useFind({
-    available: () => !!findKey && !dialogRef.current,
-    mac: clientIsMac(),
-  });
-  const findPage = useCallback(
-    () =>
-      [
-        ...(catalogScrollRef.current?.querySelectorAll<HTMLElement>(
-          ".surface-editor-shell",
-        ) ?? []),
-      ].find((shell) => shell.getClientRects().length > 0) ?? null,
-    [],
-  );
   const { deferConflict } = useSaveConflictDialog({
     route,
     page,
@@ -276,6 +257,30 @@ export default function Studio() {
   useEffect(() => {
     setFocusedSplitPane(splitVisible ? "secondary" : "primary");
   }, [splitVisible, workspace.activeId, split?.entry.location.pageId]);
+
+  const secondaryScrollRef = useRef<HTMLDivElement>(null);
+  const [secondaryReveal, setSecondaryReveal] = useState<string | null>(null);
+  const findSecondary = splitVisible && focusedSplitPane === "secondary";
+  const findKey = findSecondary
+    ? split.entry.location.pageId
+    : view === "page" && page.draft
+      ? page.draft.id
+      : view === "docs" && docPage && docPage.id !== WELCOME_DOC
+        ? `docs:${docPage.id}`
+        : null;
+  const find = useFind({
+    available: () => !!findKey && !dialogRef.current,
+    mac: clientIsMac(),
+  });
+  const findPage = useCallback(() => {
+    const scroll = findSecondary ? secondaryScrollRef.current : catalogScrollRef.current;
+    return [...(scroll?.querySelectorAll<HTMLElement>(".surface-editor-shell") ?? [])]
+      .find((shell) => shell.getClientRects().length > 0) ?? null;
+  }, [findSecondary, catalogScrollRef]);
+  const findLocation = findSecondary ? split.entry.location : null;
+  const findRecord = findLocation?.projectId && findLocation.pageId
+    ? page.sessions.sessionFor(findLocation.projectId, findLocation.pageId)?.getSnapshot().record
+    : page.record;
 
   useEffect(() => {
     document.title =
@@ -690,22 +695,6 @@ export default function Studio() {
                 page={page}
                 externalChange={externalChange}
               />
-              {find.request && findKey && (
-                <div className="find-bar-anchor">
-                  <FindBar
-                    key={findKey}
-                    request={find.request}
-                    page={findPage}
-                    readOnly={
-                      view === "docs" ||
-                      !!syncReadOnly ||
-                      !!page.record?.readOnly
-                    }
-                    onClose={find.close}
-                    onReveal={setRevealNode}
-                  />
-                </div>
-              )}
               <WorkspaceSplit
                 split={split}
                 visible={splitVisible}
@@ -729,6 +718,18 @@ export default function Studio() {
                     readOnly={syncReadOnly}
                   />
                 }
+                findBar={find.request && findKey && (
+                  <div className="find-bar-anchor">
+                    <FindBar
+                      key={findKey}
+                      request={find.request}
+                      page={findPage}
+                      readOnly={view === "docs" || !!syncReadOnly || !!findRecord?.readOnly}
+                      onClose={find.close}
+                      onReveal={findSecondary ? setSecondaryReveal : setRevealNode}
+                    />
+                  </div>
+                )}
                 primaryTitle={page.draft?.title || tc("untitled")}
                 focusedPane={focusedSplitPane}
                 onFocusPane={setFocusedSplitPane}
@@ -757,16 +758,16 @@ export default function Studio() {
                   />
                 }
                 secondary={
-                  <div className="studio-scroll has-page-surface">
+                  <div ref={secondaryScrollRef} className="studio-scroll has-page-surface">
                     <PageWorkspace
                       sessions={page.sessions}
                       visible={splitVisible}
                       viewTabId={splitViewTabId(workspace.activeId)}
                       readOnly={syncReadOnly}
-                      revealId={null}
+                      revealId={secondaryReveal}
                       onControlsChange={route.setEditorControls}
                       onActiveSurfaceChange={() => {}}
-                      onRevealHandled={() => {}}
+                      onRevealHandled={() => setSecondaryReveal(null)}
                       linkablePages={contents}
                       onCopyLink={(target) =>
                         void copyPageLink(target).catch(report)

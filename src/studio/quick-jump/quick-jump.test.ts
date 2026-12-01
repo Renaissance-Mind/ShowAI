@@ -107,7 +107,7 @@ function context(extra: Partial<QuickJumpContext> = {}): QuickJumpContext {
       commands: "Commands",
       components: "Components",
     },
-    searchContent: async () => [],
+    searchContent: async () => ({ items: [], nextCursor: null }),
     openPage: vi.fn(),
     openDirectory: vi.fn(),
     insert: vi.fn(async () => {}),
@@ -188,11 +188,14 @@ describe("ranking", () => {
 
   it("shows a page once when its title and its content both match", async () => {
     const ctx = context({
-      searchContent: async () => [
-        { path: "projects/p1/pages/a.json", blockId: "b1" } as SearchResult,
-        { path: "projects/p1/pages/a.json", blockId: "b2" } as SearchResult,
-        { path: "projects/p1/pages/b.json", blockId: "b3" } as SearchResult,
-      ],
+      searchContent: async () => ({
+        nextCursor: null,
+        items: [
+          { path: "projects/p1/pages/a.json", blockId: "b1" } as SearchResult,
+          { path: "projects/p1/pages/a.json", blockId: "b2" } as SearchResult,
+          { path: "projects/p1/pages/b.json", blockId: "b3" } as SearchResult,
+        ],
+      }),
     });
     const registry = new QuickJumpRegistry<QuickJumpContext>([pagesSource, contentSource]);
     let groups: QuickJumpGroup[] = [];
@@ -262,12 +265,15 @@ describe("built-in sources", () => {
     const result = (path: string, blockId: string | null) =>
       ({ path, blockId }) as SearchResult;
     const ctx = context({
-      searchContent: async () => [
-        result("projects/p1/pages/a.json", "block-1"),
-        result("projects/p1/pages/a.json", "block-1"),
-        result("projects/p1/pages/gone.json", null),
-        result("packages/components/x/1.0.0/manifest.json", null),
-      ],
+      searchContent: async () => ({
+        nextCursor: null,
+        items: [
+          result("projects/p1/pages/a.json", "block-1"),
+          result("projects/p1/pages/a.json", "block-1"),
+          result("projects/p1/pages/gone.json", null),
+          result("packages/components/x/1.0.0/manifest.json", null),
+        ],
+      }),
     });
     const items = await contentSource.search("gantt", ctx);
     expect(items.map((entry) => entry.key)).toEqual(["p1/a/block-1"]);

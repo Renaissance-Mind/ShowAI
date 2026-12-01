@@ -7,6 +7,7 @@ import {
 } from "react";
 import { translator } from "../../i18n";
 import { useReaderState } from "../../surface/reader-state";
+import { setFindTarget, useFindStep } from "./find-disclosure";
 import messages from "../../i18n/messages/richText";
 
 const t = translator(messages);
@@ -111,15 +112,21 @@ export function StepperReader({
     block: id ?? null,
     accept: Number.isInteger,
   });
-  const current = Math.min(active, steps.length - 1);
+  const ref = useRef<HTMLElement>(null);
+  const found = useFindStep(ref, ":scope > .stepper-step");
+  const current = Math.min(found >= 0 ? found : active, steps.length - 1);
   return (
     <section
+      ref={ref}
       id={id}
       data-block-id={id}
       style={style}
       className="document-stepper portable-stepper"
     >
-      <StepperBar titles={titles} active={current} onSelect={setActive} />
+      <StepperBar titles={titles} active={current} onSelect={(step) => {
+        if (found >= 0) setFindTarget(null);
+        setActive(step);
+      }} />
       {steps.map((step, index) => (
         <section
           key={index}
