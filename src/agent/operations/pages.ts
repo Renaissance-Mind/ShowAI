@@ -13,6 +13,9 @@ const jsonObject = z.record(z.string(), z.unknown());
 const entryId = z.string().min(1).max(128);
 const entryName = z.string().trim().min(1).max(1000);
 export const pageOperationsSchema = z.array(jsonObject).max(1000);
+export const pageWriteRevision = z.string().min(1).describe(
+  "Page revision returned with baseHash by the same read.",
+);
 
 export const pageList = operation({
   id: "page.list",
@@ -76,7 +79,7 @@ export const pageSave = operation({
     pageId: z.string(),
     document: jsonObject,
     baseHash: z.string().min(1),
-    baseRevision: z.string().optional(),
+    baseRevision: pageWriteRevision.optional(),
     components: z.array(jsonObject).max(100).optional(),
     remoteComponents: z.array(jsonObject).max(100).optional(),
   },
@@ -101,7 +104,7 @@ export const pageApply = operation({
   input: {
     pageId: z.string(),
     baseHash: z.string().min(1),
-    baseRevision: z.string().optional(),
+    baseRevision: pageWriteRevision.optional(),
     operations: pageOperationsSchema,
     datasetBases: z.record(z.string(), z.string()).optional(),
   },

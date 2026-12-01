@@ -26,7 +26,6 @@ export function compactMcpResult(
 
 export function compactData(data: unknown, profile: ResponseProfile): unknown {
   if (
-    profile === "full" ||
     !data ||
     typeof data !== "object" ||
     Array.isArray(data)
@@ -79,9 +78,11 @@ export function compactData(data: unknown, profile: ResponseProfile): unknown {
     "migration",
     "out",
   ];
-  const selected = Object.fromEntries(
-    fields.filter((key) => key in record).map((key) => [key, record[key]]),
-  );
+  const selected = profile === "full"
+    ? { ...record }
+    : Object.fromEntries(
+        fields.filter((key) => key in record).map((key) => [key, record[key]]),
+      );
   const outlineOrMarkdown =
     record.format === "outline" || record.format === "markdown";
   if (
@@ -103,6 +104,6 @@ export function compactData(data: unknown, profile: ResponseProfile): unknown {
     if (record.format === "markdown" && typeof record.markdown === "string")
       selected.markdown = record.markdown;
   }
-  selected.response = profile;
+  if (profile !== "full") selected.response = profile;
   return selected;
 }

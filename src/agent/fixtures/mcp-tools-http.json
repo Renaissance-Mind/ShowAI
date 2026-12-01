@@ -1770,7 +1770,7 @@
   },
   {
     "name": "page_save",
-    "description": "Save a page with its read baseHash/baseRevision. Custom components must already be saved in this project; compiled component and external publication imports are unavailable.",
+    "description": "Save a full Page document with its read baseHash and baseRevision (hash alone for file libraries). Use the returned pageId, hash and revision for the next edit. response:\"source\" adds the saved document. Custom components must already be saved in this project; compiled component and external publication imports are unavailable.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1801,7 +1801,9 @@
           "minLength": 1
         },
         "baseRevision": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "description": "Page revision returned with baseHash by the same read."
         },
         "response": {
           "default": "receipt",
@@ -1822,6 +1824,7 @@
         "pageId",
         "document",
         "baseHash",
+        "baseRevision",
         "projectId"
       ],
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -1849,7 +1852,7 @@
   },
   {
     "name": "page_apply",
-    "description": "Apply operations by stable block id with the Page's baseHash. Insert components with {type:\"component.insert\",kind,data,parentId?,afterId?}, change their data with {type:\"component.props.set\",blockId,props} and switch a custom component to another revision with {type:\"component.ref.set\",blockId,version,integrity,componentId?} (keeps id and props). Comment with {type:\"comment\",text,blockId?,quote?} or {type:\"comment\",threadId,text?,resolved?}; page_read returns open comments. Other operations: the installed use-showai authoring reference. Replies with a receipt whose changedBlocks.added lists new block ids; response:\"source\" adds the document.",
+    "description": "Apply operations by stable block id with the Page's read baseHash and baseRevision (hash alone for file libraries). Insert components with {type:\"component.insert\",kind,data,parentId?,afterId?}, change their data with {type:\"component.props.set\",blockId,props} and switch a custom component to another revision with {type:\"component.ref.set\",blockId,version,integrity,componentId?} (keeps id and props). Comment with {type:\"comment\",text,blockId?,quote?} or {type:\"comment\",threadId,text?,resolved?}; page_read returns open comments. Other operations: the installed use-showai authoring reference. Use the returned pageId, hash and revision for the next edit. changedBlocks.added lists new block ids; response:\"source\" adds the document.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1873,7 +1876,9 @@
           "minLength": 1
         },
         "baseRevision": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1,
+          "description": "Page revision returned with baseHash by the same read."
         },
         "operations": {
           "maxItems": 1000,
@@ -1913,6 +1918,7 @@
       "required": [
         "pageId",
         "baseHash",
+        "baseRevision",
         "operations",
         "projectId"
       ],

@@ -53,6 +53,7 @@ export function createMcpServer(options: McpServerOptions): McpServer {
         instructions: scope ? `${skillRoute} ${scope}` : skillRoute,
       },
     ),
+    options.presentation?.transport === "http" ? undefined : projectId,
   );
   const publishAppResult = registerMcpAppResourceDelivery(server);
   const register: McpServer["registerTool"] = (name, config, callback) => {

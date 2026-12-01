@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { parseArtifact, serializeArtifact } from "../portable/validation.mjs";
 import { readerBindingPath } from "../core/archived-reader";
 import { CoreError } from "../core/model";
+import { documentHash } from "../core/diff";
 import { canonicalJson } from "../core/canonical";
 import { translator } from "../i18n";
 import syncEngineMessages from "../i18n/messages/syncEngine";
@@ -31,6 +32,29 @@ export interface RetainedConflict {
     deleted: boolean;
     hash: string | null;
   }[];
+}
+export interface RetainedPageCopy {
+  record: RetainedConflict;
+  pageId: string;
+  inputHash: string;
+  savedHash: string;
+}
+export function remapRetainedConflict(
+  record: RetainedConflict,
+  from: string,
+  to: string,
+): RetainedConflict {
+  if (from === to) return record;
+  const remap = (path: string) =>
+    path.replace(`projects/${from}/`, `projects/${to}/`);
+  return {
+    ...record,
+    originalPath: remap(record.originalPath),
+    variants: record.variants.map((variant) => ({
+      ...variant,
+      path: remap(variant.path),
+    })),
+  };
 }
 const hash = (bytes: Buffer | string) =>
   createHash("sha256").update(bytes).digest("hex");
@@ -79,17 +103,21 @@ function retainedInputs(record: RetainedConflict) {
     ]),
   ]);
 }
-export function retainSyncConflicts(input: {
-  projectId: string;
-  files: Map<string, Buffer>;
-  conflicts: FileConflict[];
-  localFiles: Map<string, Buffer>;
-  remoteFiles: Map<string, Buffer>;
-  local: ConflictSource;
-  remote: ConflictSource;
-}) {
+export function retainSyncConflicts(
+  input: {
+    projectId: string;
+    files: Map<string, Buffer>;
+    conflicts: FileConflict[];
+    localFiles: Map<string, Buffer>;
+    remoteFiles: Map<string, Buffer>;
+    local: ConflictSource;
+    remote: ConflictSource;
+  },
+  receiptSide: "local" | "remote" = "local",
+) {
   const files = new Map(input.files),
-    records: RetainedConflict[] = [];
+    records: RetainedConflict[] = [],
+    pageCopies: RetainedPageCopy[] = [];
   const prefix = `projects/${input.projectId}/`;
   const prior = [...input.remoteFiles]
     .filter(
@@ -133,13 +161,32 @@ export function retainSyncConflicts(input: {
     const localBytes =
       conflict.local === null ? null : Buffer.from(conflict.local, "base64");
     const localHash = localBytes && hash(localBytes);
-    if (
-      prior.some(
-        (record) =>
-          record.originalPath === conflict.path &&
-          record.variants.some((variant) => variant.hash === localHash),
-      )
-    ) {
+    const existing = prior.find(
+      (record) =>
+        record.originalPath === conflict.path &&
+        record.variants.some((variant) => variant.hash === localHash),
+    );
+    if (existing) {
+      const bytes = (
+        receiptSide === "local" ? input.localFiles : input.remoteFiles
+      ).get(conflict.path);
+      if (existing.originalPageId && bytes) {
+        const digest = hash(bytes);
+        const variant = existing.variants.find((item) => item.hash === digest);
+        if (variant) {
+          const { document } = parseArtifact(JSON.parse(bytes.toString()));
+          pageCopies.push({
+            record: existing,
+            pageId: variant.pageId,
+            inputHash: documentHash(document),
+            savedHash: documentHash({
+              ...document,
+              id: variant.pageId,
+              title: variant.title,
+            }),
+          });
+        }
+      }
       const remote = input.remoteFiles.get(conflict.path);
       if (remote) files.set(conflict.path, remote);
       else files.delete(conflict.path);
@@ -200,6 +247,13 @@ export function retainSyncConflicts(input: {
         deleted: bytes === null,
         hash: bytes && hash(bytes),
       });
+      if (original && side === receiptSide)
+        pageCopies.push({
+          record,
+          pageId,
+          inputHash: documentHash(original),
+          savedHash: documentHash(document),
+        });
     }
     if (!originalPageId && !conflict.fields) {
       const remote = input.remoteFiles.get(conflict.path);
@@ -212,5 +266,5 @@ export function retainSyncConflicts(input: {
     );
     records.push(record);
   }
-  return { files, records };
+  return { files, records, pageCopies };
 }

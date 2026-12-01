@@ -25,7 +25,7 @@ import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { FileStore } from "../core/store";
-import { CoreError } from "../core/model";
+import { CoreError, type PageRecord } from "../core/model";
 import {
   recordGeneratedCache,
   writeGeneratedCache,
@@ -323,6 +323,7 @@ export async function readPageView(
   projectId: string,
   pageId: string,
   input: PageReadOptions = {},
+  saved?: PageRecord,
 ): Promise<PageReadResult> {
   const options = pageReadSchema.parse(input);
   if (
@@ -365,7 +366,7 @@ export async function readPageView(
       "INVALID_DATA",
       'offset/limit page the outline; use them without detail:"full".',
     );
-  const current = await store.readPage(projectId, pageId);
+  const current = saved ?? (await store.readPage(projectId, pageId));
   const captured = options.snapshotId
     ? await loadBoardSnapshot(store, projectId, pageId, options.snapshotId)
     : undefined;

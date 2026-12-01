@@ -158,6 +158,7 @@ export function migrateCall(
   name: string,
   args: Args,
   tools: Map<string, RegisteredTool>,
+  readRevision?: string,
 ): Migration | undefined {
   const changes: string[] = [];
   let tool = name;
@@ -182,6 +183,18 @@ export function migrateCall(
     ? (getObjectShape(tools.get(tool)!.inputSchema) as
         Record<string, unknown> | undefined)
     : undefined;
+  if (
+    (tool === "page_save" || tool === "page_apply") &&
+    !has(next, "baseRevision") &&
+    shape?.baseRevision &&
+    !optional(shape.baseRevision) &&
+    readRevision
+  ) {
+    next.baseRevision = readRevision;
+    changes.push(
+      "baseRevision came from this connection's page_read for the supplied baseHash",
+    );
+  }
   if (shape && !has(next, "action") && "action" in shape) {
     const action = IMPLIED_ACTION[tool]?.(next);
     const actions = actionFields(shape);
@@ -419,11 +432,50 @@ export const RENAMED_TOOLS: Readonly<Record<string, string>> = Object.freeze(
   ),
 );
 
+const pageReadIdentity = z.object({
+  projectId: z.string(),
+  pageId: z.string(),
+  hash: z.string(),
+  revision: z.string(),
+});
+
+class ConnectionPageReads {
+  private revisions = new Map<string, string | null>();
+  constructor(private boundProjectId: string) {}
+
+  revision({ projectId, pageId, baseHash }: Args) {
+    if (typeof baseHash !== "string" || typeof pageId !== "string") return;
+    return (
+      this.revisions.get(
+        JSON.stringify([projectId ?? this.boundProjectId, pageId, baseHash]),
+      ) ?? undefined
+    );
+  }
+
+  remember(data: unknown) {
+    const read = pageReadIdentity.safeParse(data);
+    if (!read.success) return;
+    const { projectId, pageId, hash, revision } = read.data;
+    const key = JSON.stringify([projectId, pageId, hash]);
+    const previous = this.revisions.get(key);
+    // Forgetting an ambiguous hash could make a later ABA read authorize an older request.
+    if (previous === undefined && this.revisions.size >= 256) return;
+    this.revisions.set(
+      key,
+      previous === undefined || previous === revision ? revision : null,
+    );
+  }
+}
+
 export function installToolCompatibility(
   server: McpServer,
   tools: Map<string, RegisteredTool>,
+  boundProjectId?: string,
 ) {
   servers.set(server, tools);
+  const pageReads = boundProjectId
+    ? new ConnectionPageReads(boundProjectId)
+    : undefined;
   const low = server.server;
   const set = low.setRequestHandler.bind(low) as (
     schema: unknown,
@@ -438,7 +490,9 @@ export function installToolCompatibility(
       const params = (request as { params: { name: string; arguments?: Args } })
         .params;
       const args = params.arguments ?? {};
-      const migration = migrateCall(params.name, args, tools);
+      const migration = migrateCall(
+        params.name, args, tools, pageReads?.revision(args),
+      );
       const name = migration?.use.tool ?? params.name;
       const tool = tools.get(name);
       if (!tool || !tool.enabled)
@@ -470,6 +524,8 @@ export function installToolCompatibility(
           : request,
         extra,
       )) as CallToolResult;
+      if (name === "page_read" && args.snapshotId === undefined && !result.isError)
+        pageReads?.remember(result.structuredContent?.data);
       return migration ? withMigration(result, migration) : result;
     });
   };

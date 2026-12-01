@@ -216,6 +216,10 @@ showai pages apply PAGE --project PROJECT --input operations.json --base-hash CU
 showai pages save PAGE --project PROJECT --input revised.showai.json --base-hash CURRENT_HASH --base-revision CURRENT_REVISION --json
 ```
 
+在版本库中，`page_apply` 和 `page_save` 的 `baseHash`、`baseRevision` 取自同一次页面读取。旧文件库只需哈希。本机 stdio 兼容旧调用时，仅当当前连接成功执行过 `page_read`，且该页的哈希只对应一个已读版本，才会补齐 revision。HTTP 客户端显式传两项。CLI 可以按 `--base-hash` 从已保留的读取记录补齐 `--base-revision`。
+
+托管 HTTP 写入返回 `synchronization.state` 为 `synced` 时，回执的 `pageId`、`hash` 和 `revision` 可以直接用于下一次编辑。桌面与 Agent 修改同一字段时，`openUrl` 打开保留 Agent 修改的副本。`retainedSyncConflicts` 中的 `originalOpenUrl` 打开原页，`variants` 列出两份副本。桌面在网关本地保存后、上传前提交的冲突也会列出。`source` 和 `full` 都包含回执 ID 对应的最终页面正文。
+
 先完整读取，保留稳定节点 ID，再修改。pages diff --since 仅支持仍保留的读取/草稿基线；缺失时返回 MISSING_BASELINE，不提供旧页面历史浏览或版本恢复。冲突时比较双方内容；不要给旧全文替换请求换一个新 hash 强行提交。JSON 输入路径 `-` 表示标准输入。页面写入锁定自定义组件的精确版本与指纹。
 
 `pages read PAGE --references to|from|both`（MCP 的 `page_read` 加 `references`）在读取结果中加上页面之间的引用：`to` 列出引用这一页的页面（反向链接），`from` 列出这一页引用的页面，每一项带有引用所在的块、指向的块和周围的文字。正文里的页面链接（包括组件里的文字和步骤）、数据库的页面列，以及组件用 `page` 参数规则声明的字段都计入。Markdown 中提到另一页写页面链接 `[标题](showai://project/PROJECT/page/PAGE)`，放进一行文字的组件写 `@[kind]{data}`，例如 `@[date]{"date":"2026-11-20"}`。

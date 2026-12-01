@@ -19,6 +19,7 @@ import { canCommitPageMerge } from "../core/page-merge-model";
 import { mergeFolders } from "../core/folder-merge";
 import type { FolderMetadata } from "../core/model";
 import { parseArtifact, serializeArtifact } from "../portable/validation.mjs";
+import { remapRetainedConflict } from "./conflict-retention";
 import { validatePackageBundle } from "../core/catalog";
 import { validateReaderClosure } from "./dependency-validation";
 import { readBundle, referencedBundles } from "../core/dataset-bundles";
@@ -75,15 +76,7 @@ export function remapProjectFiles(
       path.startsWith(`${prefix}conflicts/`) &&
       path.endsWith("/record.json")
     ) {
-      const record = JSON.parse(bytes.toString());
-      record.originalPath = record.originalPath.replace(
-        prefix,
-        `projects/${to}/`,
-      );
-      record.variants = record.variants.map((variant: { path: string }) => ({
-        ...variant,
-        path: variant.path.replace(prefix, `projects/${to}/`),
-      }));
+      const record = remapRetainedConflict(JSON.parse(bytes.toString()), from, to);
       result.set(target, Buffer.from(JSON.stringify(record, null, 2) + "\n"));
     } else result.set(target, bytes);
   }

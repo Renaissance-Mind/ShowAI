@@ -33,6 +33,7 @@ export interface McpServerOptions {
   sessionTemplates?: TemplateSelection[];
   projectAccess?: "library" | "project";
   workspaceProjectIds?: string[];
+  requirePageRevision?: boolean;
   pageWriteDirectory?: string;
   storeProjectPresentation?: (
     value: Presentation,

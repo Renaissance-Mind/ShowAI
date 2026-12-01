@@ -36,6 +36,7 @@ import {
   type LocalMcpAuthorization,
 } from "./mcp-auth";
 import { RemoteWorkspaces, type RemoteWorkspaceContext } from "./mcp-workspace";
+import { synchronizedPageResult } from "./mcp-synced-page";
 import {
   organizationWriteTools,
   sidebarOperations,
@@ -49,6 +50,7 @@ import {
 import { inlinePresentation, inlineReader } from "./presentation";
 import { serverBaseUrl } from "../sync/server-url";
 import { FileStore } from "../core/store";
+import { versionedLibrary } from "../core/library-runtime";
 import type { CloudBrowserCheck } from "./cloud-browser-check";
 import { McpCallLog, type McpLogResponse } from "./mcp-call-log";
 
@@ -272,6 +274,9 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
       root: context?.root ?? join(state, "public"),
       projectId: context?.projectId ?? "unselected",
       projectAccess: "library",
+      requirePageRevision: options.local
+        ? !!versionedLibrary(options.local.root)
+        : true,
       workspaceProjectIds: context?.projectIds ?? [],
       storeProjectPresentation: (value) => storeForClient(value, false),
       sourceContext: {
@@ -326,8 +331,7 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
             : {}),
           ...(name === "page_save"
             ? {
-                description:
-                  "Save a page with its read baseHash/baseRevision. Custom components must already be saved in this project; compiled component and external publication imports are unavailable.",
+                description: `${tool.description} Custom components must already be saved in this project; compiled component and external publication imports are unavailable.`,
               }
             : {}),
           paramsSchema,
@@ -1243,7 +1247,7 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
                               : []),
                           ]
                         : [],
-                      afterSynchronization: async (response, context) => {
+                      afterSynchronization: async (response, context, retained) => {
                         const result = await response.json();
                         const data = result.result?.structuredContent?.data;
                         if (result.result && !result.result.isError && data) {
@@ -1264,7 +1268,10 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
                             if (record.hash === current.hash)
                               record.revision = current.revision;
                           };
-                          if (data.document) await refresh(data, project);
+                          if (name === "page_apply" || name === "page_save")
+                            result.result.structuredContent.data =
+                              await synchronizedPageResult(context, project, data, retained);
+                          else if (data.document) await refresh(data, project);
                           if (data.page)
                             await refresh(
                               data.page,
