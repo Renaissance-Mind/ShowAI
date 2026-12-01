@@ -51,6 +51,7 @@ export default defineMessages("onboarding", {
     "samples.failed": "示例未能创建：{error}",
     "status.label": "Agent 状态",
     "status.checking": "正在检测 Agent…",
+    "status.scanUnavailable": "此工作台未启用本机 Agent 探测",
     "status.ready": "可以使用",
     "status.change": "更改",
     "status.agentMissing":
@@ -138,6 +139,7 @@ export default defineMessages("onboarding", {
     "samples.failed": "The examples couldn't be created: {error}",
     "status.label": "Agent status",
     "status.checking": "Checking the Agent…",
+    "status.scanUnavailable": "Local Agent scanning is disabled in this workbench",
     "status.ready": "Ready",
     "status.change": "Change",
     "status.agentMissing":

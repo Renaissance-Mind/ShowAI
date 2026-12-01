@@ -25,6 +25,7 @@ import AgentBrandIcon from "./AgentBrandIcon";
 import ServerResources from "./ServerResources";
 import { useTranslator } from "../i18n/react";
 import strings from "../i18n/messages/agentSettings";
+import onboardingMessages from "../i18n/messages/onboarding";
 import common from "../i18n/messages/common";
 import { PendingNotice } from "../ui/PendingNotice";
 import { downloadAgentFile, messageLinks } from "./assistant/message-links";
@@ -35,6 +36,7 @@ import {
   remoteExecution,
 } from "./AgentExecution";
 import { AGENT_SETUP_EVENT, takeAgentSetup } from "./AgentReadiness";
+import { workbenchCapabilities } from "./capabilities";
 import { useSessionDraft } from "./session-draft";
 
 const KNOWN_RUNTIME_FAILURES = new Set([
@@ -140,6 +142,8 @@ export default function AgentSettings({
 }) {
   const t = useTranslator(strings);
   const tc = useTranslator(common);
+  const onboarding = useTranslator(onboardingMessages);
+  const { agentScan } = workbenchCapabilities();
   const presetName = (provider: string, fallback: string) =>
     provider === "chatgpt"
       ? t("preset.chatgpt")
@@ -225,7 +229,7 @@ export default function AgentSettings({
     mounted.current = true;
     const generation = executionGeneration.current;
     void desktop
-      .invoke<AgentHostStatus>("agent:scan")
+      .invoke<AgentHostStatus>(agentScan ? "agent:scan" : "agent:status")
       .then((next) => {
         if (generation === executionGeneration.current) update(next);
       })
@@ -250,7 +254,7 @@ export default function AgentSettings({
       mounted.current = false;
       clearInterval(timer);
     };
-  }, [refresh, update, statusError]);
+  }, [agentScan, refresh, update, statusError]);
   const action = (work: () => Promise<void>) => async () => {
     setBusy(true);
     setError("");
@@ -775,7 +779,7 @@ export default function AgentSettings({
                     <button
                       type="button"
                       className="settings-button"
-                      disabled={busy}
+                      disabled={busy || !agentScan}
                       onClick={action(async () =>
                         update(
                           await desktop.invoke<AgentHostStatus>("agent:scan"),
@@ -867,8 +871,12 @@ export default function AgentSettings({
                   ) : (
                     <div className="settings-row settings-row-compact">
                       <div className="settings-row-text">
-                        <h3>{t("noLocalAgentsTitle")}</h3>
-                        <p>{t("noLocalAgentsDetail")}</p>
+                        <h3>
+                          {agentScan
+                            ? t("noLocalAgentsTitle")
+                            : onboarding("status.scanUnavailable")}
+                        </h3>
+                        {agentScan && <p>{t("noLocalAgentsDetail")}</p>}
                       </div>
                       <button
                         type="button"

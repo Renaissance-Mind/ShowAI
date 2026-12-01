@@ -649,9 +649,18 @@ export async function startUiLab(options: UiLabOptions) {
                   /</g,
                   "\\u003c",
                 );
+                const host: NonNullable<Window["__SHOWAI_LOCAL__"]> = {
+                  token: session.client.token,
+                  capabilities: {
+                    remoteApprovals:
+                      session.fixture.actions.has("remoteMcp:requests") &&
+                      session.fixture.actions.has("remoteMcp:decide"),
+                    agentScan: session.fixture.actions.has("agent:scan"),
+                  },
+                };
                 html = html.replace(
                   "<head>",
-                  `<head><script>window.__SHOWAI_LOCAL__={token:${JSON.stringify(session.client.token)}};window.__SHOWAI_UI_LAB__=${config};</script>`,
+                  `<head><script>window.__SHOWAI_LOCAL__=${JSON.stringify(host)};window.__SHOWAI_UI_LAB__=${config};</script>`,
                 );
                 html = html.replace(
                   /<html([^>]*)>/,
