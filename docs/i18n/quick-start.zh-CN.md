@@ -8,15 +8,15 @@ ShowAI 在你已经在用的 Agent 里工作：装上插件后，Agent 就能把
 
 ## 开始前
 
-- 一台 Apple Silicon Mac，系统为 macOS 13 或更高版本。
+- 一台 Windows x64 电脑，或运行 macOS 13 或更高版本的 Apple Silicon Mac。
 - 安装要连接的宿主，并按它的要求登录。各宿主的安装方式与功能见[支持清单](README.zh-CN.md#-支持的-agent)。
 - 还没有 Agent？可以在 App 中填写模型 API Key，使用[内置 Agent](#不使用-claude-code-或-codex)。
-- Windows 或 Linux 用户[从源码运行浏览器版](#从源码运行)。
+- Linux 用户[从源码运行浏览器版](#从源码运行)。
 
 ## 1. 安装 ShowAI
 
-1. 从[最新发行版](https://github.com/Renaissance-Mind/ShowAI/releases/latest)下载 DMG。
-2. 打开 DMG，把 **ShowAI** 拖进「应用程序」，然后打开 ShowAI。
+1. 从[最新发行版](https://github.com/Renaissance-Mind/ShowAI/releases/latest)下载对应平台的安装包。
+2. 在 Windows x64 上运行以 `-x64-setup.exe` 结尾的安装程序。在 macOS 上打开 DMG，把 **ShowAI** 拖进「应用程序」后打开。
 3. 当前版本尚未经过 Apple 公证，macOS 可能阻止首次打开。遇到时打开「系统设置 → 隐私与安全性」，选择「仍要打开」（参见 [Apple 的说明](https://support.apple.com/zh-cn/102445)）。每个版本的发行说明会写明是否仍需这一步。
 
 ShowAI 会在后台检查新版本。打开「设置 → 关于与反馈」可以查看新版本，点击版本号旁的刷新图标可以重新检测。选择「安装并重启」后开始下载，准备就绪时右下角会出现提示。你可以点「立即重启」，等 20 秒自动重启，或点「稍后重启」继续工作。选择「下载并在下次启动时更新」，更新会在正常退出后、下次打开时生效。更新完成后，ShowAI 会提示同时更新 Agent 插件。

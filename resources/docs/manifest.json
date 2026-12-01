@@ -169,7 +169,7 @@
      "title": "快速上手",
      "icon": "🚀",
      "file": "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/pages/0b49bb7a-052c-5fe7-a05f-f647bb862a91.json",
-     "sha256": "4a1eb85ff855ec3bad2b74cdc88e962290528f1013096ddd1add1799e34cdcc0",
+     "sha256": "0ccb802452d982cfa4977f25d2fe4add72adb27c9f358c5802486ef20185fc45",
      "components": [
       "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-hero/1.0.0/compiled.json",
       "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-steps/1.0.0/compiled.json",
@@ -205,7 +205,7 @@
      "title": "ShowAI 文档",
      "icon": "📚",
      "file": "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/pages/2e9af66b-0a83-58f6-b3f5-a480f0f6abab.json",
-     "sha256": "07b76eb5d8e208955defd3e6f8a8815d7f55d5f146f1d05de3404a7651527bab",
+     "sha256": "597c836d94933a54cb377706206767065b54d805623b0cdac05e30f6f109332c",
      "components": [
       "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-hero/1.0.0/compiled.json",
       "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-cards/1.0.0/compiled.json",
@@ -217,7 +217,7 @@
      "title": "安装与运行",
      "icon": "💻",
      "file": "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/pages/35f9cd9f-42bc-56f3-a792-3961178925bb.json",
-     "sha256": "17cb15db929cce1935548c4ad46e580d20b9ee263dbf794fda991bdcfc4284b8",
+     "sha256": "57f13ecaf533d29e5088ff58ed4f861a30d230d1484da9a48e88491bc60202f3",
      "components": [
       "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-hero/1.0.0/compiled.json",
       "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-steps/1.0.0/compiled.json",
@@ -230,7 +230,7 @@
      "title": "架构",
      "icon": "🏗️",
      "file": "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/pages/428dd837-61c9-5984-b3a5-0f577b6db22a.json",
-     "sha256": "a2aac08a6f57d6344b04f46eeaa4d7eafe7073fe573d5f7cae8856f5c45a9437",
+     "sha256": "335480dbaf88300c5bea3c952f45e53296a94e711ac06d8c31fa2d182798fe73",
      "components": [
       "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-hero/1.0.0/compiled.json",
       "zh-CN/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-diagram/1.0.0/compiled.json",
@@ -570,7 +570,7 @@
      "title": "Quick Start",
      "icon": "🚀",
      "file": "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/pages/0b49bb7a-052c-5fe7-a05f-f647bb862a91.json",
-     "sha256": "cef7e19fae1a2bb0282986278a4a3645ba80372902632857a7a449b19c6f755f",
+     "sha256": "2c839c8f31c91b08f78bc3cce2ae78ace28b9947685df7b6868db116fa410877",
      "components": [
       "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-hero/1.0.0/compiled.json",
       "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-steps/1.0.0/compiled.json",
@@ -606,7 +606,7 @@
      "title": "ShowAI Documentation",
      "icon": "📚",
      "file": "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/pages/2e9af66b-0a83-58f6-b3f5-a480f0f6abab.json",
-     "sha256": "3128ea0335c244a42e122289352b062e43d2808b438afc48384e381cbd3991f3",
+     "sha256": "67d9394d2081728752611187328954d2a248cf4ee898d0b42cd3129a397ac869",
      "components": [
       "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-hero/1.0.0/compiled.json",
       "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-cards/1.0.0/compiled.json",
@@ -618,7 +618,7 @@
      "title": "Installation & Setup",
      "icon": "💻",
      "file": "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/pages/35f9cd9f-42bc-56f3-a792-3961178925bb.json",
-     "sha256": "4a612fde24fc0fd68bc0cd3acdf3f7582784564d7009a18436b55e0f3ec4aaf0",
+     "sha256": "c8b0df302b900289ef1033240ae341defde439ca887517cf461e002ff7c1710a",
      "components": [
       "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-hero/1.0.0/compiled.json",
       "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-steps/1.0.0/compiled.json",
@@ -631,7 +631,7 @@
      "title": "Architecture",
      "icon": "🏗️",
      "file": "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/pages/428dd837-61c9-5984-b3a5-0f577b6db22a.json",
-     "sha256": "d01de8a0b21123556985955c12f96e1d72f6045319369dadc39547e3e088a129",
+     "sha256": "e0ab85294c29901e416ca2090ab0d20a99100bf221e70e05e7faf7a0bc5ecd2a",
      "components": [
       "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-hero/1.0.0/compiled.json",
       "en/projects/a23f1819-edaf-4c0c-824b-7662cb670a52/packages/components/doc-diagram/1.0.0/compiled.json",

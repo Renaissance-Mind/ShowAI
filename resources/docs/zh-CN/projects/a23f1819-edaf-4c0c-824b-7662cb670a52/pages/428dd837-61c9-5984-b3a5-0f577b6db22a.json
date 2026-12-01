@@ -1290,7 +1290,7 @@
                       "content": [
                         {
                           "type": "text",
-                          "text": "macOS arm64 DMG/ZIP；Windows x64 NSIS 构建配置"
+                          "text": "macOS arm64 DMG、ZIP 和 Windows x64 NSIS 安装程序"
                         }
                       ],
                       "attrs": {
@@ -2037,7 +2037,7 @@
                           "content": [
                             {
                               "type": "text",
-                              "text": "本机 macOS arm64 安装包"
+                              "text": "macOS arm64 和 Windows x64 的桌面安装包"
                             }
                           ],
                           "attrs": {

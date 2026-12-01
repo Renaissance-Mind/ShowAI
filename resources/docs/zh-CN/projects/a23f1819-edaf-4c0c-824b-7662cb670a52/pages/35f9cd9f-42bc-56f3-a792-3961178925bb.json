@@ -30,11 +30,11 @@
               "props": {
                 "eyebrow": "macOS App · 浏览器版 · 源码",
                 "title": "安装 ShowAI",
-                "lead": "在 Apple Silicon Mac 上下载 ShowAI App 即可开始，Agent 插件和运行时都随 App 提供。使用 Windows、Linux，或参与开发时，从源码运行浏览器版。",
+                "lead": "下载 Apple Silicon Mac 或 Windows x64 的桌面版即可开始，Agent 插件和运行时随 App 提供。浏览器版也支持从源码在 Linux、macOS 和 Windows 上运行。",
                 "facts": [
                   {
                     "label": "App",
-                    "value": "Apple Silicon · macOS 13+"
+                    "value": "Apple Silicon · macOS 13+ / Windows x64"
                   },
                   {
                     "label": "源码运行",
@@ -76,7 +76,7 @@
           "content": [
             {
               "type": "text",
-              "text": "在 Mac 上安装 App"
+              "text": "安装桌面版"
             }
           ]
         },
@@ -85,7 +85,7 @@
           "content": [
             {
               "type": "text",
-              "text": "需要一台 Apple Silicon Mac，系统为 macOS 13 或更高版本。App 自带运行时，不需要安装 Node.js 或下载源码。"
+              "text": "桌面版支持 Windows x64，以及运行 macOS 13 或更高版本的 Apple Silicon Mac。App 自带运行时。"
             }
           ],
           "attrs": {
@@ -102,12 +102,12 @@
               "props": {
                 "steps": [
                   {
-                    "title": "下载 DMG",
-                    "body": "从 GitHub 的[最新发行版](https://github.com/Renaissance-Mind/ShowAI/releases/latest)下载 DMG。发行版也提供同一个 App 的 ZIP 和校验文件 `SHA256SUMS.txt`。"
+                    "title": "下载安装包",
+                    "body": "从[最新发行版](https://github.com/Renaissance-Mind/ShowAI/releases/latest)下载 macOS DMG 或 Windows x64 安装程序。发行版还提供 macOS ZIP 和校验文件 `SHA256SUMS.txt`。"
                   },
                   {
-                    "title": "拖进「应用程序」，然后打开",
-                    "body": "打开 DMG，把 **ShowAI** 拖进「应用程序」，再从「应用程序」打开 ShowAI。",
+                    "title": "安装并打开 ShowAI",
+                    "body": "Windows x64 用户运行以 `-x64-setup.exe` 结尾的安装程序。Mac 用户打开 DMG，把 **ShowAI** 拖进「应用程序」后打开。",
                     "result": "首次启动时，ShowAI 显示欢迎页，其中有连接 Agent 的插件面板。"
                   },
                   {
@@ -173,7 +173,7 @@
           "content": [
             {
               "type": "text",
-              "text": "App 目前只支持 Apple Silicon Mac，暂不支持 Intel Mac。"
+              "text": "macOS 发行版适用于 Apple Silicon Mac。"
             }
           ],
           "attrs": {
@@ -198,7 +198,7 @@
           "content": [
             {
               "type": "text",
-              "text": "Windows、Linux，或需要修改 ShowAI 本身时，运行本地浏览器版。三种方式用的是同一个工作台和同一种文件格式，可以同时安装，指向同一个内容库即可共用项目。"
+              "text": "本地浏览器版可以在 Linux、macOS 和 Windows 上运行，与桌面版共用工作台、文件格式和内容库。"
             }
           ],
           "attrs": {
@@ -217,7 +217,7 @@
                   {
                     "id": "desktop",
                     "label": "macOS App",
-                    "sub": "DMG 安装",
+                    "sub": "桌面安装程序",
                     "tone": "violet"
                   },
                   {
@@ -239,7 +239,7 @@
                     "group": "获取",
                     "label": "形式",
                     "values": {
-                      "desktop": "GitHub 最新发行版中的 DMG（Apple Silicon，macOS 13+）",
+                      "desktop": "Windows x64 安装程序或 macOS DMG（Apple Silicon、macOS 13+）",
                       "package": "按系统与架构构建的压缩包 `ShowAI-browser-版本-系统-架构`",
                       "source": "克隆仓库后 `npm ci`"
                     }
@@ -1334,7 +1334,7 @@
                 "steps": [
                   {
                     "title": "App：换成新版本",
-                    "body": "从[最新发行版](https://github.com/Renaissance-Mind/ShowAI/releases/latest)下载新的 DMG，把 ShowAI 拖进「应用程序」替换旧版本。然后在「设置 → Agent 插件」中点「更新并启用」，让插件换成新版 App 附带的版本，再重启 Agent。内容库不在 App 里，不受影响。"
+                    "body": "从[最新发行版](https://github.com/Renaissance-Mind/ShowAI/releases/latest)下载对应平台的安装包。Windows 用户运行安装程序，Mac 用户在「应用程序」中替换 ShowAI。然后在「设置 → Agent 插件」中点「更新并启用」，重启 Agent。"
                   },
                   {
                     "title": "源码：拉取并重新构建",

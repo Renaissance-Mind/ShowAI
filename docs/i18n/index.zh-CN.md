@@ -10,7 +10,7 @@ ShowAI 是可进化的人机交互界面：Agent 的回答不再只是一段文�
 
 | 文档                                             | 内容                                  |
 | ------------------------------------------------ | ------------------------------------- |
-| [快速上手](quick-start.zh-CN.md)                 | 安装、连接 Agent、第一个界面与分享    |
+| [快速上手](quick-start.zh-CN.md)                 | 在 macOS 或 Windows 上安装、连接 Agent、创建并分享第一个界面    |
 | [在 Claude Code 与 Codex 中使用](codex.zh-CN.md) | 从 App 安装插件、项目与页面工作流     |
 | [内置 Agent](agent-host.zh-CN.md)                | 本机/API、云端与配对 Mac 执行         |
 | [Page 与 Board](page-surface.zh-CN.md)           | 嵌套容器、绘画、阅读与快捷键          |

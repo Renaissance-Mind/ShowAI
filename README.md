@@ -1,14 +1,14 @@
 ![ShowAI — The evolving interface between humans and agents.](docs/showai-banner.svg)
 
 <p align="center">
-  <a href="https://github.com/Renaissance-Mind/ShowAI/releases/latest"><img src="https://img.shields.io/badge/Download-macOS-2563EB?style=flat&amp;labelColor=30343B" alt="Download for macOS"></a>
+  <a href="https://github.com/Renaissance-Mind/ShowAI/releases/latest"><img src="https://img.shields.io/badge/Download-macOS%20%7C%20Windows-2563EB?style=flat&amp;labelColor=30343B" alt="Download for macOS or Windows"></a>
   <a href="https://showai.renaissancemind.ai/"><img src="https://img.shields.io/badge/Website-ShowAI-2563EB?style=flat&amp;labelColor=30343B" alt="ShowAI website"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-22A06B?style=flat&amp;labelColor=30343B" alt="License: MIT"></a>
 </p>
 
 **Language:** English | [简体中文](docs/i18n/README.zh-CN.md)
 
-[⬇ Download for Mac](https://github.com/Renaissance-Mind/ShowAI/releases/latest) · [Website](https://showai.renaissancemind.ai/) · [Quick start](docs/quick-start.md) · [Documentation](docs/README.md)
+[⬇ Download ShowAI](https://github.com/Renaissance-Mind/ShowAI/releases/latest) · [Website](https://showai.renaissancemind.ai/) · [Quick start](docs/quick-start.md) · [Documentation](docs/README.md)
 
 **The evolving interface between humans and agents.** Your agent's answers become interfaces — interactive, archived, and evolving as you use them.
 
@@ -26,9 +26,9 @@ This README describes `main`. For the exact menus and plugin setup in a download
 
 ShowAI works inside the agent you already use: the plugin lets your agent build interfaces, and the ShowAI app keeps, opens and edits them.
 
-The desktop app requires a Mac with Apple silicon and macOS 13 or later. Connect a supported host or use the built-in agent with a model API key. On Windows or Linux, run the [browser edition](#build-from-source).
+The desktop app runs on Windows x64 and on Macs with Apple silicon and macOS 13 or later. Connect a supported host or use the built-in agent with a model API key. On Linux, run the [browser edition](#build-from-source).
 
-1. **Download ShowAI** — get the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest), open the DMG and drag ShowAI into Applications. Current builds are not yet notarized by Apple; if macOS blocks the first launch, see [first launch](docs/quick-start.md#1-install-showai).
+1. **Download ShowAI** — get the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest). On Windows x64, run the installer ending in `-x64-setup.exe`. On macOS, open the DMG and drag ShowAI into Applications. If macOS blocks the first launch, see [first launch](docs/quick-start.md#1-install-showai).
 2. **Connect your agent** — open **Settings → Agent plugins** in ShowAI, select your host and follow its install or import steps. Start a new session after setup.
 3. **Ask for an interface** — paste the sample prompt into a new conversation:
 

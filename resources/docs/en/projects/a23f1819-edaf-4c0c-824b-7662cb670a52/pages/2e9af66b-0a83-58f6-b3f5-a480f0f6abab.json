@@ -34,7 +34,7 @@
                 "facts": [
                   {
                     "label": "computer",
-                    "value": "Apple Silicon Mac · macOS 13+"
+                    "value": "Apple silicon · macOS 13+ / Windows x64"
                   },
                   {
                     "label": "Agent",
@@ -211,7 +211,7 @@
           "content": [
             {
               "type": "text",
-              "text": "The desktop app requires a Mac with Apple silicon and macOS 13 or later. Connect a supported host or configure the built-in agent with a model API key."
+              "text": "The desktop app runs on Windows x64 and on Macs with Apple silicon and macOS 13 or later. Connect a supported host or configure the built-in agent with a model API key."
             }
           ],
           "attrs": {
@@ -229,7 +229,7 @@
                 "steps": [
                   {
                     "title": "Download ShowAI",
-                    "body": "Open the DMG and drag ShowAI into Applications. Download the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest)."
+                    "body": "Download the Windows x64 installer or macOS DMG from the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest). Run the installer on Windows or drag ShowAI into Applications on macOS."
                   },
                   {
                     "title": "Connect your agent",
@@ -887,7 +887,7 @@
         {
           "type": "toggle",
           "attrs": {
-            "title": "Using Windows or Linux?",
+            "title": "Running on Linux?",
             "open": false,
             "id": "node-9033fa32"
           },
@@ -897,7 +897,7 @@
               "content": [
                 {
                   "type": "text",
-                  "text": "The released app supports only Macs with Apple silicon. On Windows and Linux, run the local browser edition from source; see "
+                  "text": "To run the local browser edition on Linux, see "
                 },
                 {
                   "type": "text",

@@ -34,7 +34,7 @@
                 "facts": [
                   {
                     "label": "电脑",
-                    "value": "Apple Silicon Mac · macOS 13+"
+                    "value": "Apple Silicon · macOS 13+ / Windows x64"
                   },
                   {
                     "label": "Agent",
@@ -42,7 +42,7 @@
                   },
                   {
                     "label": "安装",
-                    "value": "DMG，无需 Node.js"
+                    "value": "DMG 或 Windows 安装程序"
                   }
                 ],
                 "actions": [
@@ -105,7 +105,7 @@
           "content": [
             {
               "type": "text",
-              "text": "桌面版需要 Apple Silicon Mac 和 macOS 13 或更高版本。可以连接受支持的宿主，也可以在 App 中配置模型 API Key 使用内置 Agent。"
+              "text": "桌面版支持 Windows x64，以及运行 macOS 13 或更高版本的 Apple Silicon Mac。可以连接受支持的宿主，也可以在 App 中配置模型 API Key 使用内置 Agent。"
             }
           ],
           "attrs": {
@@ -207,7 +207,7 @@
                   "content": [
                     {
                       "type": "text",
-                      "text": "使用 Windows 或 Linux？",
+                      "text": "使用 Linux？",
                       "marks": [
                         {
                           "type": "bold"
@@ -272,12 +272,12 @@
               "props": {
                 "steps": [
                   {
-                    "title": "下载 DMG",
-                    "body": "从 GitHub 的[最新发行版](https://github.com/Renaissance-Mind/ShowAI/releases/latest)下载 DMG。"
+                    "title": "下载安装包",
+                    "body": "从[最新发行版](https://github.com/Renaissance-Mind/ShowAI/releases/latest)下载 macOS DMG 或 Windows x64 安装程序。"
                   },
                   {
-                    "title": "拖进「应用程序」，然后打开",
-                    "body": "打开 DMG，把 **ShowAI** 拖进「应用程序」，再从「应用程序」打开 ShowAI。",
+                    "title": "安装并打开 ShowAI",
+                    "body": "Windows x64 用户运行以 `-x64-setup.exe` 结尾的安装程序。Mac 用户打开 DMG，把 **ShowAI** 拖进「应用程序」后打开。",
                     "result": "首次启动时，ShowAI 显示欢迎页。"
                   }
                 ]
