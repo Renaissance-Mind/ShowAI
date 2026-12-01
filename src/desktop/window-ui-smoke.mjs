@@ -199,7 +199,7 @@ try {
   const tabMenu = source.getByRole("menu", { name: "Other page的操作", exact: true });
   await tabMenu.waitFor();
   assert.deepEqual(await tabMenu.getByRole("menuitem").allTextContents(), [
-    "固定标签页", "在新窗口打开", "复制链接", "复制引用", "关闭标签页",
+    "固定标签页", "在右侧分屏", "在下方分屏", "在新窗口打开", "复制链接", "复制引用", "关闭标签页",
   ]);
   const openingOther = application.waitForEvent("window");
   await tabMenu.getByRole("menuitem", { name: "在新窗口打开", exact: true }).click();
