@@ -14,7 +14,7 @@ export default defineMessages("imports", {
     unmatchedRowPages:
       "无法确定“{title}”的全部行与详情页如何对应。未确定的关联已留空，CSV 记录和详情页正文均已保留。",
     wordEquationXml:
-      "第 {number} 个公式含有无法转换的结构或位置（{element}），已在页面中保留其 Office Math XML。",
+      "第 {number} 个公式含有无法转换的结构或位置（{element}），已在页面中保留公式的原始 XML。",
     wordPartEquations: "来自 {part} 的公式",
     problems: "未导入（{count}）",
     start: "导入",
