@@ -22,8 +22,9 @@ test('actual 826-command pressure tail has a local RAY casting proof under the u
  const temporary=mkdtempSync(join(tmpdir(),'showai-ray-origin-'));
  try {
   const input=join(temporary,'actual.commands'),output=join(temporary,'native.bin'),binary=join(temporary,'native');writeFileSync(input,commands);
-  execFileSync(process.env.SHOWAI_INK_CLANG||'clang++',['-std=c++17','-O2','-ffp-contract=off','-fno-fast-math',join(directory,'raw-ray-local-origin-contract.cpp'),join(source,'coverage-kernel.cpp'),join(source,'analytic-path.cpp'),'-o',binary]);
-  execFileSync(binary,[input,output]);const native=readFileSync(output);
+  execFileSync(process.env.SHOWAI_INK_CLANG||'clang++',['-std=c++17','-O2','-ffp-contract=off','-fno-fast-math','-DSHOWAI_ANALYTIC_WALK_COUNTERS',join(directory,'raw-ray-local-origin-contract.cpp'),join(source,'coverage-kernel.cpp'),join(source,'analytic-path.cpp'),'-o',binary]);
+  assert.equal(execFileSync(binary,[input,output],{encoding:'utf8'}).trim(),'counts=1 emissions=1');
+  const native=readFileSync(output);
   assert.equal(native.readUInt32LE(),0,'real Native source must not be rejected as error_budget');assert.equal(native.readUInt32LE(4),0);
   const module=new WebAssembly.Module(Buffer.from(coverageKernelWasmBase64,'base64'));assert.deepEqual(WebAssembly.Module.imports(module),[]);
   const api=new WebAssembly.Instance(module,{}).exports,align=(n,a)=>(n+a-1)&~(a-1);
