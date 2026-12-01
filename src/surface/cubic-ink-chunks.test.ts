@@ -318,9 +318,12 @@ it("preserves real varying-pressure knots in all fixed partitions and constant-w
   }
   expect(JSON.stringify(ink)).toBe(before);
 });
+const playwrightBrowser = chromium.executablePath();
 const browserExecutable =
   process.env.SHOWAI_BROWSER_EXECUTABLE ??
-  "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge";
+  (existsSync(playwrightBrowser)
+    ? playwrightBrowser
+    : "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge");
 it.skipIf(!existsSync(browserExecutable))(
   "paints shared cross-block marker coverage once and applies ancestor clipping in a real browser",
   async () => {
