@@ -279,7 +279,7 @@ export const pageTools: ToolDeclaration[] = [
     operation: pageSave,
     hints: { openWorldHint: true },
     description:
-      'Save a full Page document with its read baseHash and baseRevision (hash alone for file libraries). Use the returned pageId, hash and revision for the next edit. response:"source" adds the saved document.',
+      'Save the full Page with baseHash and baseRevision from the same read (file libraries need only baseHash). Use the returned pageId/hash/revision. response:"source" adds the document.',
     input: (connection) => ({
       ...changeSchema,
       ...pageSave.input,
@@ -325,8 +325,8 @@ export const pageTools: ToolDeclaration[] = [
     access: "write",
     operation: pageApply,
     description: ({ localFiles }) =>
-      `Apply operations by stable block id with the Page's read baseHash and baseRevision (hash alone for file libraries). Insert components with {type:"component.insert",kind,data,parentId?,afterId?}, change their data with {type:"component.props.set",blockId,props} and switch a custom component to another revision with {type:"component.ref.set",blockId,version,integrity,componentId?} (keeps id and props). Comment with {type:"comment",text,blockId?,quote?} or {type:"comment",threadId,text?,resolved?}; page_read returns open comments. Other operations: the installed use-showai authoring reference. Use the returned pageId, hash and revision for the next edit. changedBlocks.added lists new block ids; response:"source" adds the document.${
-        localFiles ? " operationsFile reads the operations array from a JSON file." : ""
+      `Edit by stable block ID with baseHash and baseRevision from the same read (file libraries need only baseHash). Insert with {type:"component.insert",kind,data,parentId?,afterId?}, edit with {type:"component.props.set",blockId,props} or switch versions with {type:"component.ref.set",blockId,version,integrity,componentId?} (keeps ID and props). Comment with {type:"comment",text,blockId?,quote?} or {type:"comment",threadId,text?,resolved?}. See the use-showai authoring reference. Use the returned pageId/hash/revision. changedBlocks.added lists new IDs. response:"source" adds the document.${
+        localFiles ? " operationsFile reads a JSON array." : ""
       }`,
     input: (connection) => ({
       ...(connection.localFiles ? applyShape : { ...remoteApplyShape, operations: operationsSchema }),

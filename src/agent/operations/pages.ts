@@ -13,9 +13,7 @@ const jsonObject = z.record(z.string(), z.unknown());
 const entryId = z.string().min(1).max(128);
 const entryName = z.string().trim().min(1).max(1000);
 export const pageOperationsSchema = z.array(jsonObject).max(1000);
-export const pageWriteRevision = z.string().min(1).describe(
-  "Page revision returned with baseHash by the same read.",
-);
+export const pageWriteRevision = z.string().min(1);
 
 export const pageList = operation({
   id: "page.list",
