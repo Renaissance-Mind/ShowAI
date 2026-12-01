@@ -41,7 +41,8 @@ export function readNavigationCache(
       (group) =>
         !group ||
         typeof group.id !== "string" ||
-        typeof group.name !== "string",
+        typeof group.name !== "string" ||
+        !optionalBoolean(group.hidden),
     ) ||
     Object.values(value.organization.projectGroups).some(
       (group) => typeof group !== "string",

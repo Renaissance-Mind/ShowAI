@@ -240,6 +240,7 @@ export const workbenchActions = new Set([
   "groups:create",
   "groups:rename",
   "groups:remove",
+  "groups:settings",
   "projects:group",
   "folders:list",
   "folders:create",
@@ -1093,6 +1094,8 @@ export function createWorkbench(
         );
       case "groups:remove":
         return store.updateProjectGroup(required(args, "groupId"), null);
+      case "groups:settings":
+        return store.saveProjectGroupSettings(args.settings);
       case "projects:group":
         return store.moveProjectToGroup(
           projectId(args),
@@ -2179,6 +2182,7 @@ export function createWorkbench(
     "groups:create",
     "groups:rename",
     "groups:remove",
+    "groups:settings",
     "folders:create",
     "folders:rename",
     "folders:pin",

@@ -3,6 +3,8 @@ import {
   useMemo,
   useRef,
   type Dispatch,
+  type KeyboardEvent,
+  type MouseEvent,
   type SetStateAction,
   type ReactNode,
 } from "react";
@@ -14,6 +16,8 @@ import type {
 } from "../core/model";
 import { orderSidebarProjects } from "../core/sidebar-order";
 import { useLibraryDrag } from "./LibraryDrag";
+import type { LibraryMenuPoint } from "../ui/LibraryContextMenu";
+import { isContextMenuShortcut } from "./keyboard-shortcuts";
 import { useSidebarRootTones } from "./sidebar-root-tones";
 import { sidebarRootProps, useSidebarPalette } from "../design/sidebar-palette";
 import "./sidebar-root-tones.css";
@@ -37,7 +41,6 @@ export default function ProjectSidebar({
   onNew,
   onMenu,
   onManage,
-  onGroupMenu,
   unreadable,
 }: {
   home?: string;
@@ -49,9 +52,12 @@ export default function ProjectSidebar({
   renderProject: (project: ProjectSummary) => ReactNode;
   onCreate: (groupId?: string) => void;
   onNew: (anchor: HTMLButtonElement) => void;
-  onMenu: (anchor: HTMLElement) => void;
+  onMenu: (
+    anchor: HTMLElement,
+    group?: ProjectGroup,
+    point?: LibraryMenuPoint,
+  ) => void;
   onManage?: () => void;
-  onGroupMenu: (group: ProjectGroup, anchor: HTMLElement) => void;
   unreadable?: ReactNode;
 }) {
   const t = useTranslator(sidebarMessages);
@@ -104,6 +110,23 @@ export default function ProjectSidebar({
     (item) => !item.pinned && !organization.projectGroups[item.id],
   );
   const pinned = projects.filter((item) => item.pinned);
+  function openSectionMenu(
+    event: KeyboardEvent<HTMLDivElement> | MouseEvent<HTMLDivElement>,
+    group?: ProjectGroup,
+  ) {
+    if ("key" in event && !isContextMenuShortcut(event)) return;
+    const anchor = event.currentTarget.querySelector<HTMLButtonElement>(
+      'button[aria-haspopup="menu"]',
+    );
+    if (!anchor) return;
+    event.preventDefault();
+    event.stopPropagation();
+    onMenu(
+      anchor,
+      group,
+      "clientX" in event ? { x: event.clientX, y: event.clientY } : undefined,
+    );
+  }
   const section = (
     id: string,
     name: string,
@@ -122,6 +145,8 @@ export default function ProjectSidebar({
         {...drag?.section(id, () =>
           setCollapsed((current) => ({ ...current, [id]: false })),
         )}
+        onContextMenu={(event) => openSectionMenu(event, group)}
+        onKeyDown={(event) => openSectionMenu(event, group)}
       >
         {group ? (
           <button
@@ -167,11 +192,7 @@ export default function ProjectSidebar({
                 group ? t("groupActions", { name }) : t("projectListActions")
               }
               aria-haspopup="menu"
-              onClick={(event) =>
-                group
-                  ? onGroupMenu(group, event.currentTarget)
-                  : onMenu(event.currentTarget)
-              }
+              onClick={(event) => onMenu(event.currentTarget, group)}
             >
               <MoreHorizontal size={16} />
             </button>
@@ -240,17 +261,20 @@ export default function ProjectSidebar({
       </button>
       {!!pinned.length && section("pinned", t("section.pinned"), pinned)}
       {section("projects", t("section.projects"), ungrouped)}
-      {organization.groups.map((group) =>
-        section(
-          group.id,
-          group.name,
-          projects.filter(
-            (item) =>
-              !item.pinned && organization.projectGroups[item.id] === group.id,
+      {organization.groups
+        .filter((group) => !group.hidden)
+        .map((group) =>
+          section(
+            group.id,
+            group.name,
+            projects.filter(
+              (item) =>
+                !item.pinned &&
+                organization.projectGroups[item.id] === group.id,
+            ),
+            group,
           ),
-          group,
-        ),
-      )}
+        )}
     </div>
   );
 }

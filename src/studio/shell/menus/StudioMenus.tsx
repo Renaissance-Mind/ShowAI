@@ -10,6 +10,7 @@ import {
   Package,
   Pencil,
   Plus,
+  Settings2,
   Trash2,
 } from "../../../ui/icons";
 import { desktop } from "../../../host/bridge";
@@ -79,16 +80,14 @@ export function StudioMenus({
   const { view } = route;
   const { setDialog } = dialogs;
   const {
-    groupMenu,
-    setGroupMenu,
+    sectionMenu,
+    setSectionMenu,
     directoryView,
     viewMenu,
     setViewMenu,
     viewOptions,
     viewIcon,
     chooseDirectoryView,
-    projectsMenu,
-    setProjectsMenu,
     newMenu,
     setNewMenu,
     exportMenu,
@@ -101,6 +100,12 @@ export function StudioMenus({
   const { pageExportMenuItems, newMenuItems } = menuItems;
   const { openProjectManagement } = router;
   const { exportSite, activePageTarget } = pageActions;
+  const group = sectionMenu?.group;
+  const editGroups = {
+    label: t("editProjectGroups"),
+    icon: <Settings2 size={15} />,
+    onSelect: () => setDialog({ type: "groupSettings", groupId: group?.id }),
+  };
   return (
     <>
       {pageExportMenu && (exportTarget || (view === "page" && page.draft)) && (
@@ -134,11 +139,12 @@ export function StudioMenus({
           ]}
         />
       )}
-      {projectsMenu && (
+      {sectionMenu && !group && (
         <LibraryContextMenu
-          anchor={projectsMenu}
+          anchor={sectionMenu.anchor}
+          point={sectionMenu.point}
           label={t("projectListActions")}
-          onClose={() => setProjectsMenu(null)}
+          onClose={() => setSectionMenu(null)}
           items={[
             {
               label: accountFlow("projects.title"),
@@ -155,6 +161,7 @@ export function StudioMenus({
               icon: <FolderPlus size={15} />,
               onSelect: () => setDialog({ type: "group" }),
             },
+            editGroups,
             {
               label: tn("deletedItems"),
               icon: <ArchiveRestore size={15} />,
@@ -200,31 +207,33 @@ export function StudioMenus({
           items={newMenuItems()}
         />
       )}
-      {groupMenu && (
+      {sectionMenu && group && (
         <LibraryContextMenu
-          anchor={groupMenu.anchor}
-          label={t("groupActions", { name: groupMenu.group.name })}
-          onClose={() => setGroupMenu(null)}
+          anchor={sectionMenu.anchor}
+          point={sectionMenu.point}
+          label={t("groupActions", { name: group.name })}
+          onClose={() => setSectionMenu(null)}
           items={[
             {
               label: t("newProject"),
               icon: <Plus size={15} />,
               onSelect: () =>
-                setDialog({ type: "project", groupId: groupMenu.group.id }),
+                setDialog({ type: "project", groupId: group.id }),
             },
             {
               label: t("renameGroup"),
               icon: <Pencil size={15} />,
               onSelect: () =>
-                setDialog({ type: "group", group: groupMenu.group }),
+                setDialog({ type: "group", group }),
             },
+            editGroups,
             {
               label: t("removeGroup"),
               icon: <Trash2 size={15} />,
               separatorBefore: true,
               onSelect: action(async () => {
                 await desktop.invoke("groups:remove", {
-                  groupId: groupMenu.group.id,
+                  groupId: group.id,
                 });
                 await refreshProjects([], { sidebar: true });
                 setNotice(t("groupRemoved"));

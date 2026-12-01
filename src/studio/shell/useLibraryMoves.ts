@@ -72,7 +72,7 @@ export function useLibraryMoves({
   },
   route: { view, selectedProject, selectedFolder, setSelectedFolder },
   dialogs: { dialog, setDialog },
-  menus: { setContextMenu, setProjectsMenu, setGroupMenu },
+  menus: { setContextMenu, setSectionMenu },
   directory: { pageSelection, selectedPageTargets, showDroppedPage },
   router: { settlePages, forgetDeleted, relocateMoved, openPage },
   edits: { updateTarget, deletionScope, deleteTarget, restoreTargetOf },
@@ -111,7 +111,7 @@ export function useLibraryMoves({
     "view" | "selectedProject" | "selectedFolder" | "setSelectedFolder"
   >;
   dialogs: Pick<DialogControl, "dialog" | "setDialog">;
-  menus: Pick<MenuState, "setContextMenu" | "setProjectsMenu" | "setGroupMenu">;
+  menus: Pick<MenuState, "setContextMenu" | "setSectionMenu">;
   directory: Pick<
     DirectoryState,
     "pageSelection" | "selectedPageTargets" | "showDroppedPage"
@@ -599,8 +599,7 @@ export function useLibraryMoves({
     },
     onStart: () => {
       setContextMenu(null);
-      setProjectsMenu(null);
-      setGroupMenu(null);
+      setSectionMenu(null);
     },
   });
   function beginBatchPages(operation: "move" | "delete") {

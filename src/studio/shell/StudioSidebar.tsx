@@ -237,7 +237,7 @@ export function StudioSidebar({
   route,
   catalog,
   dialogs: { setDialog },
-  menus: { setNewMenu, setProjectsMenu, setGroupMenu },
+  menus: { setNewMenu, setSectionMenu },
   router: { navigate, leaveDetour, openProjectManagement },
   moves: { libraryDrag },
   rows: {
@@ -408,11 +408,14 @@ export function StudioSidebar({
           onNew={(anchor) =>
             setNewMenu((current) => (current === anchor ? null : anchor))
           }
-          onMenu={(anchor) =>
-            setProjectsMenu((current) => (current === anchor ? null : anchor))
+          onMenu={(anchor, group, point) =>
+            setSectionMenu((current) =>
+              !point && current?.anchor === anchor
+                ? null
+                : { anchor, group, point },
+            )
           }
           onManage={openProjectManagement}
-          onGroupMenu={(group, anchor) => setGroupMenu({ group, anchor })}
           unreadable={unreadableProjects.map((item) => (
             <button
               key={item.directory}

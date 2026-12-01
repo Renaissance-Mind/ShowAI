@@ -103,6 +103,7 @@ export default function Studio() {
     capabilities,
     externalChangesAvailable,
     projects,
+    organization,
     syncOverview,
     setContents,
     contents,
@@ -131,7 +132,7 @@ export default function Studio() {
   const dialogs = useDialogState();
   const { dialog, dialogRef } = dialogs;
   const menus = useMenuState();
-  const { groupMenu, contextMenu, projectsMenu, newMenu } = menus;
+  const { sectionMenu, contextMenu, newMenu } = menus;
   const [assistantPrefill, setAssistantPrefill] = useState<{
     key: string;
     pageId: string;
@@ -554,9 +555,8 @@ export default function Studio() {
           interactionHeld={
             !!dialog ||
             libraryDrag.dragging ||
-            !!projectsMenu ||
+            !!sectionMenu ||
             !!newMenu ||
-            !!groupMenu ||
             !!contextMenu?.anchor.closest(".studio-sidebar")
           }
           switchingTab={workspace.switching || routing}
@@ -580,7 +580,16 @@ export default function Studio() {
             !!page.draft &&
             !routing &&
             !workspace.switching &&
-            projects.some((item) => item.id === page.projectId)
+            projects.some(
+              (item) =>
+                item.id === page.projectId &&
+                (item.pinned ||
+                  !organization.groups.some(
+                    (group) =>
+                      group.id === organization.projectGroups[item.id] &&
+                      group.hidden,
+                  )),
+            )
           }
           onLocate={() => void locateCurrentPage().catch(report)}
           history={
@@ -848,6 +857,7 @@ export default function Studio() {
               : null
           }
           hidden={
+            !!dialog ||
             appUpdate.state?.restartAt !== undefined ||
             view === "settings" ||
             (view === "docs" && docPage?.id === WELCOME_DOC) ||

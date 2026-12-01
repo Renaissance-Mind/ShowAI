@@ -44,7 +44,7 @@ export function useStudioWorkspace({
     selectedRef,
   },
   catalog: { loadCatalog },
-  menus: { setContextMenu, setProjectsMenu, setGroupMenu, setExportMenu },
+  menus: { setContextMenu, setSectionMenu, setExportMenu },
   directory: { project, currentFolder },
   page,
   workspaceRef,
@@ -84,7 +84,7 @@ export function useStudioWorkspace({
   catalog: Pick<CatalogState, "loadCatalog">;
   menus: Pick<
     MenuState,
-    "setContextMenu" | "setProjectsMenu" | "setGroupMenu" | "setExportMenu"
+    "setContextMenu" | "setSectionMenu" | "setExportMenu"
   >;
   directory: Pick<DirectoryState, "project" | "currentFolder">;
   page: PageState;
@@ -195,8 +195,7 @@ export function useStudioWorkspace({
           expandFolderPath(loaded?.folders ?? [], folderId);
         }
         setContextMenu(null);
-        setProjectsMenu(null);
-        setGroupMenu(null);
+        setSectionMenu(null);
         setExportMenu(null);
         const search = {
           view: target.view,
