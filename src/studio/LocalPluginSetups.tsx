@@ -1,13 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { desktop, errorMessage } from "../host/bridge";
 import { useTranslator } from "../i18n/react";
 import messages from "../i18n/messages/pluginInstall";
 import { launchSnippet, t3CodeLaunchSnippet, type McpLaunch, type T3CodeProvider } from "../plugin/launch-snippets";
-import type { PluginInstallation } from "../plugin/desktop-install";
-import type {
-  LocalInstallHost,
-  LocalInstallReceipt,
-} from "../plugin/local-install";
+import type { LocalInstallHost } from "../plugin/local-install";
+import type { PluginHosts } from "./usePluginHosts";
 import { useNotify } from "../problems/toast-context";
 import Dialog from "../ui/Dialog";
 import AgentBrandIcon from "./AgentBrandIcon";
@@ -59,9 +57,11 @@ const hosts = [
 type Host = (typeof hosts)[number];
 
 export default function LocalPluginSetups({
-  hostStatus,
+  plugins,
+  welcome = false,
 }: {
-  hostStatus: PluginInstallation[];
+  plugins: Pick<PluginHosts, "localHosts" | "localError" | "installLocal" | "installedLocally">;
+  welcome?: boolean;
 }) {
   const t = useTranslator(messages);
   const notify = useNotify();
@@ -69,24 +69,7 @@ export default function LocalPluginSetups({
   const [t3Provider, setT3Provider] = useState<T3CodeProvider>("codex");
   const [prepared, setPrepared] = useState<{ host: Host; path: string }>();
   const [error, setError] = useState<{ host: Host["id"]; message: string }>();
-  const [localHosts, setLocalHosts] = useState<LocalInstallHost[]>();
-  const [completed, setCompleted] = useState<LocalInstallHost[]>([]);
   const [traeMcp, setTraeMcp] = useState<Host>();
-
-  useEffect(() => {
-    let active = true;
-    void desktop.invoke<LocalInstallHost[]>("plugins:localHosts").then(
-      (value) => {
-        if (active) setLocalHosts(value);
-      },
-      () => {
-        if (active) setLocalHosts([]);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [hostStatus]);
 
   async function copyConfig(host: Host) {
     const launch = await desktop.invoke<McpLaunch>("plugins:launchConfig");
@@ -111,18 +94,12 @@ export default function LocalPluginSetups({
     notify(t("copied"));
   }
 
-  async function setup(host: Host, native = false) {
+  async function setup(host: Host, installer?: LocalInstallHost) {
     setPending(host.id);
     setError(undefined);
     try {
-      if (native) {
-        const receipt = await desktop.invoke<LocalInstallReceipt>(
-          "plugins:installLocal",
-          { host: host.id },
-        );
-        setCompleted((current) =>
-          current.includes(receipt.host) ? current : [...current, receipt.host],
-        );
+      if (installer) {
+        const receipt = await plugins.installLocal(installer);
         if (receipt.next === "trae-mcp") setTraeMcp(host);
         notify(
           receipt.next === "trae-confirm"
@@ -151,31 +128,36 @@ export default function LocalPluginSetups({
     }
   }
 
+  const Row = welcome ? "li" : "div";
+  const Name = welcome ? "strong" : "h3";
+  const dialog = (content: ReactNode) => welcome ? createPortal(content, document.body) : content;
   return (
     <>
       {hosts.map((host) => {
-        const installer = localHosts?.find((id) => id === host.id);
-        const checking = !localHosts && "direct" in host;
+        const installer = plugins.localHosts?.find((id) => id === host.id);
+        if (welcome && !installer) return null;
+        const checking = !plugins.localHosts && !plugins.localError && "direct" in host;
         const manualAction =
           host.method === "package" ? "preparePackage" : "copyMcpConfig";
         const action =
           installer === "gemini"
             ? "configureMcp"
             : installer
-              ? completed.includes(installer)
+              ? plugins.installedLocally(installer)
                 ? "reinstall"
                 : "install"
               : manualAction;
         return (
-          <div
-            className="settings-row plugin-host"
+          <Row
+            className={welcome ? "studio-welcome-host" : "settings-row plugin-host"}
             key={host.id}
             data-host={host.id}
+            data-state={welcome ? "found" : undefined}
           >
             <AgentBrandIcon brand={host.brand} />
-            <div className="settings-row-text">
-              <h3>{host.name}</h3>
-              <p className="plugin-host-state">
+            <div className={welcome ? "studio-welcome-host-text" : "settings-row-text"}>
+              <Name>{host.name}</Name>
+              <p className={welcome ? "studio-welcome-host-state" : "plugin-host-state"}>
                 {!checking &&
                   (installer
                     ? t(`setup.local.${installer}`)
@@ -206,7 +188,7 @@ export default function LocalPluginSetups({
                 }
                 type="button"
                 disabled={checking || !!pending}
-                onClick={() => void setup(host, !!installer)}
+                onClick={() => void setup(host, installer)}
               >
                 {t(
                   checking
@@ -227,10 +209,10 @@ export default function LocalPluginSetups({
                 </button>
               )}
             </div>
-          </div>
+          </Row>
         );
       })}
-      {traeMcp && (
+      {traeMcp && dialog(
         <Dialog title={t("traeMcpTitle")} onClose={() => setTraeMcp(undefined)}>
           <div className="studio-dialog-body">
             <p>{t("traeMcpManual")}</p>
@@ -248,7 +230,7 @@ export default function LocalPluginSetups({
           </div>
         </Dialog>
       )}
-      {prepared && (
+      {prepared && dialog(
         <Dialog
           title={prepared.host.name}
           onClose={() => setPrepared(undefined)}

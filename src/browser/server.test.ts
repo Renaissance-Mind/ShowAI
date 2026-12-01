@@ -38,6 +38,7 @@ import type { CompiledComponent } from "../contract/types";
 import type { ProjectMetadata } from "../core/model";
 import type { ConnectorSettings } from "../agent-host/remote-connector";
 import { readAppLanguage } from "../core/app-language";
+import { writeOnboarding, type SampleState } from "../core/onboarding";
 import { getLocale, setLocale } from "../i18n";
 
 test("remote device settings pass through the authenticated browser boundary", async () => {
@@ -241,6 +242,57 @@ let bundle: string,
   token: string;
 let server: Awaited<ReturnType<typeof startBrowserServer>>;
 
+test("a fresh workbench opens its recovered samples and follows trash and restore", async () => {
+  const pages = await Promise.all(
+    ["kyoto", "attention", "foldable"].map(async (key) => ({
+      key,
+      artifact: await readFile(
+        join(repository, "resources", "samples", "en", key + ".showai.json"),
+        "utf8",
+      ),
+    })),
+  );
+  const seeded = await invoke<SampleState | null>("agent:seedSamples", {
+    name: "Examples",
+    locale: "en",
+    pages,
+  });
+  if (seeded?.state !== "seeded") throw new Error(JSON.stringify(seeded));
+  await writeOnboarding(home, { state: "seeding", startedAt: seeded.seededAt });
+  const browser = await chromium.launch({ headless: true });
+  let resume!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  try {
+    const page = await browser.newPage();
+    await page.route("**/api/invoke", async (route) => {
+      if (route.request().postDataJSON()?.action === "agent:onboarding")
+        await waiting;
+      await route.continue();
+    });
+    await page.goto(server.url);
+    await page.locator(`[data-recent-page="${seeded.pages.kyoto}"]`).waitFor();
+    resume();
+    const kyoto = page.locator('[data-sample="kyoto"]');
+    await kyoto.waitFor();
+    const cards = page.locator("[data-sample]");
+    expect(await cards.count()).toBe(3);
+    const target = { projectId: seeded.projectId, pageId: seeded.pages.kyoto };
+    await invoke("pages:remove", target);
+    await kyoto.waitFor({ state: "detached" });
+    expect(await cards.count()).toBe(2);
+    await invoke("library:restore", { ...target, kind: "page" });
+    await kyoto.press("Enter");
+    await page.waitForFunction(
+      () => document.title === "Kyoto in five days — ShowAI",
+    );
+  } finally {
+    resume();
+    await browser.close();
+  }
+}, 30000);
+
 test("page tab clipboard actions target the background page", async () => {
   const project = await invoke<{ id: string }>("projects:create", {
     name: "Page tab actions",
@@ -409,6 +461,12 @@ beforeAll(async () => {
     join(repository, "dist-portable/portable.html"),
     join(bundle, "assets/viewer.html"),
   );
+  await cp(join(repository, "plugins/showai"), join(bundle, "assets/agent-plugin"), {
+    recursive: true,
+  });
+  await cp(join(repository, "plugins/showai-deepseek"), join(bundle, "assets/dsh-plugin"), {
+    recursive: true,
+  });
 }, 30000);
 afterAll(async () => {
   await rm(bundle, { recursive: true, force: true });

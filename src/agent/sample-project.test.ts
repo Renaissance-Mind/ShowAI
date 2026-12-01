@@ -5,7 +5,15 @@ import { join } from "node:path";
 import { openLibrary } from "../core/open-library";
 import { ContentLibrary } from "../core/content-library";
 import { FileStore } from "../core/store";
-import { readOnboarding } from "../core/onboarding";
+import {
+  readOnboarding,
+  writeOnboarding,
+  type SampleState,
+} from "../core/onboarding";
+import { mutateLibrary } from "../core/library-runtime";
+import { withChangeContext } from "../core/history-context";
+import { parseArtifact } from "../portable/validation.mjs";
+import { visibleSamplePages } from "../studio/sample-project";
 import { syncManager } from "../sync/manager";
 import { seedSampleProject } from "./sample-project";
 import { AgentService } from "./service";
@@ -64,9 +72,9 @@ describe("sample project", () => {
       expect(await seedSampleProject(root, await input())).toEqual(first);
       await openLibrary(root);
       expect(await seedSampleProject(root, await input())).toEqual(first);
-      expect(
-        (await store.listProjects({ includeArchived: true })).length,
-      ).toBe(1);
+      expect((await store.listProjects({ includeArchived: true })).length).toBe(
+        1,
+      );
       expect((await store.listProjects()).length).toBe(0);
     }));
 
@@ -99,6 +107,147 @@ describe("sample project", () => {
       expect(await readOnboarding(root)).toBeNull();
       expect(await seedSampleProject(root, await input("en"))).toBeNull();
       expect(await new FileStore(root).listProjects()).toEqual([]);
+    }));
+
+  it("resumes an old marker before any seed writes without adopting a namesake", () =>
+    withHome(async (root) => {
+      await openLibrary(root);
+      const source = await input("en");
+      const store = new FileStore(root);
+      const userProject = await store.createProject({
+        name: source.name,
+        icon: source.icon,
+      });
+      await store.createPage(userProject.id, { title: "Kyoto in five days" });
+      await writeOnboarding(root, {
+        state: "seeding",
+        startedAt: new Date().toISOString(),
+      });
+      const seeded = await seedSampleProject(root, source);
+      if (seeded?.state !== "seeded") throw new Error(JSON.stringify(seeded));
+      expect(seeded.projectId).not.toBe(userProject.id);
+      expect(await store.listPages(userProject.id)).toHaveLength(1);
+      expect(await store.listPages(seeded.projectId)).toHaveLength(3);
+      expect(await seedSampleProject(root, source)).toEqual(seeded);
+    }));
+
+  it.each([0, 1, 3])(
+    "resumes the original system transaction with %i committed pages",
+    (count) =>
+      withHome(async (root) => {
+        await openLibrary(root);
+        const source = await input("en");
+        const service = new AgentService({ root });
+        const context = {
+          actor: { kind: "system" },
+          channel: "system",
+          message: "Create sample project",
+        } as const;
+        await writeOnboarding(root, {
+          state: "seeding",
+          startedAt: new Date().toISOString(),
+        });
+        const { projectId, saved } = await withChangeContext(context, () =>
+          mutateLibrary(
+            root,
+            async () => {
+              const project = await service.createProject(
+                source.name,
+                undefined,
+                source.icon,
+              );
+              const saved: Record<string, string> = {};
+              for (const sample of [...source.pages]
+                .reverse()
+                .slice(0, count)) {
+                const { document, components } = parseArtifact(sample.artifact);
+                saved[sample.key] = (
+                  await service.createPage(project.id, { document, components })
+                ).document.id;
+              }
+              return { projectId: project.id, saved };
+            },
+            context,
+          ),
+        );
+        if (count === 3)
+          await rm(join(root, "local", "receipts"), { recursive: true });
+        const seeded = await seedSampleProject(root, {
+          ...source,
+          pages: [...source.pages].reverse(),
+        });
+        expect(seeded).toMatchObject({
+          state: "seeded",
+          projectId,
+          pages: saved,
+        });
+        expect(await service.store.listProjects()).toHaveLength(1);
+        expect(await service.store.listPages(projectId)).toHaveLength(3);
+        expect(await seedSampleProject(root, source)).toEqual(seeded);
+      }),
+  );
+
+  it("keeps the committed IDs across an interrupted acknowledgement, trash, restore and purge", () =>
+    withHome(async (root) => {
+      await openLibrary(root);
+      const source = await input("en");
+      const seeded = await seedSampleProject(root, source);
+      if (seeded?.state !== "seeded") throw new Error(JSON.stringify(seeded));
+      const { projectId, pages, locale } = seeded;
+      const interrupted = {
+        state: "seeding",
+        startedAt: seeded.seededAt,
+        locale,
+      } satisfies SampleState;
+      const store = new FileStore(root);
+      const cards = async () =>
+        visibleSamplePages(seeded, await store.listPages(projectId)).map(
+          ({ key, page }) => [key, page.title],
+        );
+      const kyoto = await store.readPage(projectId, pages.kyoto);
+      const archived = await store.updatePageMetadata(
+        projectId,
+        pages.kyoto,
+        { archived: true },
+        kyoto.hash,
+        kyoto.revision,
+      );
+      expect(await cards()).toHaveLength(2);
+      const restored = await store.updatePageMetadata(
+        projectId,
+        pages.kyoto,
+        { archived: false, title: "My Kyoto" },
+        archived.hash,
+        archived.revision,
+      );
+      expect((await cards())[0]).toEqual(["kyoto", "My Kyoto"]);
+      await store.updatePageMetadata(
+        projectId,
+        pages.kyoto,
+        { archived: true },
+        restored.hash,
+        restored.revision,
+      );
+      await store.purgeArchived([
+        { kind: "page", projectId, pageId: pages.kyoto },
+      ]);
+      await rm(join(root, "local", "receipts"), { recursive: true });
+      await writeOnboarding(root, interrupted);
+      expect(await seedSampleProject(root, source)).toMatchObject({
+        state: "seeded",
+        projectId,
+        pages,
+      });
+      expect(await cards()).toHaveLength(2);
+      await store.updateProject(projectId, { archived: true });
+      await store.purgeArchived([{ kind: "project", projectId }]);
+      await writeOnboarding(root, interrupted);
+      expect(await seedSampleProject(root, source)).toMatchObject({
+        state: "seeded",
+        projectId,
+        pages,
+      });
+      expect(await store.listProjects({ includeArchived: true })).toEqual([]);
     }));
 
   it("keeps a new library pending when the input is not a page source", () =>

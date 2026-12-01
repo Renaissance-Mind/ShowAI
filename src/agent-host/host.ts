@@ -17,10 +17,7 @@ import { FileStore, assertId } from "../core/store";
 import { AgentService } from "../agent/service";
 import { readOnboarding } from "../core/onboarding";
 import { readAgentConnections } from "../agent/mcp-connections";
-import {
-  seedSampleProject,
-  type SampleProjectInput,
-} from "../agent/sample-project";
+import { seedSampleProject } from "../agent/sample-project";
 import {
   writeProtected,
   readOptional,
@@ -1784,10 +1781,7 @@ export class AgentHost {
         };
       }
       case "agent:seedSamples":
-        return seedSampleProject(
-          this.options.library().root,
-          args as unknown as SampleProjectInput,
-        );
+        return seedSampleProject(this.options.library().root, args);
       case "agent:settings":
         return this.save(args.settings);
       case "agent:source":

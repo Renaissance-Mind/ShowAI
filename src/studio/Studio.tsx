@@ -368,6 +368,7 @@ export default function Studio() {
   const launchedWelcome = useRef(false);
   useEffect(() => {
     if (!workspaceReady || !info || launchedWelcome.current) return;
+    if (!welcoming && !sampleProject.ready) return;
     const launch = workspace.launchState();
     if (!launch) return;
     launchedWelcome.current = true;
@@ -382,7 +383,7 @@ export default function Studio() {
     )
       return;
     void openDoc(WELCOME_DOC).catch(report);
-  }, [workspaceReady, info, welcoming, showDocs, view, routing]);
+  }, [workspaceReady, info, sampleProject.ready, welcoming, showDocs, view, routing]);
   const assistant: AssistantControl = {
     assistantOpen,
     changeAssistantOpen,

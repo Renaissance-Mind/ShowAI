@@ -6,6 +6,7 @@ import type {
   PluginInstallReceipt,
 } from "../plugin/desktop-install";
 import type { RuntimeRegistrationStatus } from "../agent/runtime";
+import type { LocalInstallHost, LocalInstallReceipt } from "../plugin/local-install";
 import { getLocale, translator } from "../i18n";
 import messages from "../i18n/messages/pluginInstall";
 import { desktop, errorCode, errorMessage } from "../host/bridge";
@@ -147,7 +148,16 @@ export interface PluginBatchResult {
   failed: { host: PluginHost; message: string; details?: string }[];
 }
 
-export function usePluginHosts(home: string | null) {
+export function externalHostAvailability(
+  plugins: Pick<PluginHosts, "hosts" | "scanned" | "error" | "localHosts" | "localError">,
+) {
+  if (plugins.hosts.some((host) => host.executable) || plugins.localHosts?.length)
+    return "found";
+  if (plugins.error || plugins.localError) return "unavailable";
+  return plugins.scanned && plugins.localHosts ? "missing" : "checking";
+}
+
+export function usePluginHosts(home: string | null, { discoverLocal = false } = {}) {
   const [hosts, setHosts] = useState<PluginInstallation[]>([]);
   const publishHosts = useCallback(
     (next: PluginInstallation[]) => {
@@ -175,6 +185,10 @@ export function usePluginHosts(home: string | null) {
   const currentHosts = useRef(hosts);
   currentHosts.current = hosts;
   const [scanned, setScanned] = useState(false);
+  const [localHosts, setLocalHosts] = useState<LocalInstallHost[]>();
+  const [localError, setLocalError] = useState("");
+  const [localInstalls, setLocalInstalls] = useState<Partial<Record<LocalInstallHost, string>>>({});
+  const scanId = useRef(0);
   const [busy, setBusy] = useState<
     PluginHost | "scan" | "all" | "runtime" | null
   >(null);
@@ -200,33 +214,55 @@ export function usePluginHosts(home: string | null) {
     [],
   );
   const refresh = useCallback(async () => {
+    const id = ++scanId.current;
+    const active = () => mounted.current && scanId.current === id;
     setBusy("scan");
+    setScanned(false);
     setError("");
-    try {
-      const [next, registration] = await Promise.all([
-        desktop.invoke<PluginInstallation[]>("plugins:status"),
-        desktop.invoke<RuntimeRegistrationStatus>("plugins:runtime"),
-      ]);
-      if (mounted.current) {
+    setLocalError("");
+    setLocalHosts(undefined);
+    const results = await Promise.allSettled([
+      desktop.invoke<PluginInstallation[]>("plugins:status").then((next) => {
+        if (!active()) return;
         publishHosts(next);
-        setRuntime(registration);
-        setReceipt((previous) => previous?.dsh ? null : previous);
-      }
-    } catch (reason) {
-      if (mounted.current) fail(reason);
-    } finally {
-      if (mounted.current) {
-        setBusy(null);
         setScanned(true);
-      }
-    }
-  }, [fail, publishHosts]);
+        setReceipt((previous) => previous?.dsh ? null : previous);
+      }),
+      desktop.invoke<RuntimeRegistrationStatus>("plugins:runtime").then((next) => {
+        if (active()) setRuntime(next);
+      }),
+      discoverLocal &&
+        desktop.invoke<LocalInstallHost[]>("plugins:localHosts").then(
+          (found) => {
+            if (active()) setLocalHosts(found);
+          },
+          (reason) => {
+            if (active()) setLocalError(errorMessage(reason));
+          },
+        ),
+    ]);
+    if (!active()) return;
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) fail(failed.reason);
+    setBusy(null);
+  }, [discoverLocal, fail, publishHosts]);
   useEffect(() => {
     mounted.current = true;
     setReceipt(null);
     setScanned(false);
+    setHosts([]);
+    setLocalHosts(undefined);
+    setLocalError("");
     if (home) void refresh();
+    return () => {
+      ++scanId.current;
+    };
   }, [home, refresh]);
+  async function installLocal(host: LocalInstallHost) {
+    const result = await desktop.invoke<LocalInstallReceipt>("plugins:installLocal", { host });
+    setLocalInstalls((current) => ({ ...current, [host]: result.home }));
+    return result;
+  }
   const refreshHost = useCallback(
     async (host: PluginHost) => {
       setBusy(host);
@@ -370,6 +406,10 @@ export function usePluginHosts(home: string | null) {
   return {
     hosts,
     scanned,
+    localHosts,
+    localError,
+    installLocal,
+    installedLocally: (host: LocalInstallHost) => localInstalls[host] === home,
     busy,
     error,
     errorDetails,
@@ -384,3 +424,5 @@ export function usePluginHosts(home: string | null) {
     setPath,
   };
 }
+
+export type PluginHosts = ReturnType<typeof usePluginHosts>;

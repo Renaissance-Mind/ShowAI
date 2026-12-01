@@ -4,7 +4,6 @@ import type { DesktopInfo } from "../../host/protocol";
 import { desktop } from "../../host/bridge";
 import type { useAppearancePreference } from "../../design/appearance-preference";
 import { useTranslator } from "../../i18n/react";
-import commonMessages from "../../i18n/messages/common";
 import studioMessages from "../../i18n/messages/studio";
 import { PageWorkspace } from "../PageWorkspace";
 import type { useDatabaseRecordPeek } from "../useDatabaseRecordPeek";
@@ -13,7 +12,8 @@ import RecentPages from "../RecentPages";
 import Welcome from "../Welcome";
 import { BuiltinDocPage } from "../BuiltinDocs";
 import { WELCOME_DOC } from "../builtin-docs";
-import type { useSampleProject } from "../sample-project";
+import { visibleSamplePages, type useSampleProject } from "../sample-project";
+import { usePluginHosts } from "../usePluginHosts";
 import { SettingsPanel } from "../Settings";
 import { ComponentCatalog } from "../ComponentCatalog";
 import {
@@ -102,7 +102,6 @@ export function StudioViews({
   contentCreationDisabled: boolean;
 }) {
   const t = useTranslator(studioMessages);
-  const tc = useTranslator(commonMessages);
   const { setNotice, report, action, problemQueue } = feedback;
   const {
     info,
@@ -196,28 +195,27 @@ export function StudioViews({
           },
         }
       : {};
+  const showWelcome = view === "projects" && welcoming && !showDocs;
+  const showHostSetup =
+    showWelcome ||
+    (view === "docs" && docPage?.id === WELCOME_DOC) ||
+    (view === "settings" && settingsSection === "plugins");
+  const plugins = usePluginHosts(
+    showHostSetup && library.capabilities.localPlugins && info ? info.home : null,
+    { discoverLocal: true },
+  );
   const welcomeView = (
     <Welcome
       info={info}
-      samples={sampleProjectId ? sampleProject.samples : null}
+      plugins={plugins}
+      sampleCards={visibleSamplePages(
+        sampleProject.samples,
+        sampleProjectId ? contents[sampleProjectId]?.pages : undefined,
+      )}
       preparing={sampleProject.preparing}
-      onOpenSample={(projectId, pageId, event) => {
-        const item = contents[projectId]?.pages.find(
-          (entry) => entry.id === pageId,
-        );
-        openTargetClick(
-          item
-            ? pageTarget(item, projectId)
-            : {
-                kind: "page",
-                projectId,
-                id: pageId,
-                title: tc("untitled"),
-                pinned: false,
-                parentId: null,
-              },
-          event,
-        );
+      onOpenSample={(item, event) => {
+        if (sampleProjectId)
+          openTargetClick(pageTarget(item, sampleProjectId), event);
       }}
       onOpenAgentSettings={() => {
         setSettingsSection("agent");
@@ -315,6 +313,7 @@ export function StudioViews({
       )}
       {view === "settings" ? (
         <SettingsPanel
+          plugins={plugins}
           key={syncNavigationKey}
           section={settingsSection}
           syncRequest={syncRequest}
@@ -400,7 +399,7 @@ export function StudioViews({
               welcome={
                 !workspaceReady
                   ? recentLoading
-                  : welcoming && !showDocs
+                  : showWelcome
                     ? welcomeView
                     : undefined
               }

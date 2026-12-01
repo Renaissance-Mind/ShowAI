@@ -20,7 +20,7 @@ import {
   pluginHostNames,
   pluginLibraryMismatch,
   pluginNeedsUpdate,
-  usePluginHosts,
+  type PluginHosts,
   type PluginBatchResult,
 } from "./usePluginHosts";
 import { connectionHost } from "./AgentReadiness";
@@ -434,7 +434,10 @@ function resolveHostError(host: PluginInstallation): {
   );
 }
 
-export default function PluginInstallSettings({ home }: { home: string }) {
+export default function PluginInstallSettings({ home, plugins }: {
+  home: string;
+  plugins: PluginHosts;
+}) {
   const t = useTranslator(messages);
   const ts = useTranslator(settingsMessages);
   const tv = useTranslator(onboardingMessages);
@@ -453,7 +456,7 @@ export default function PluginInstallSettings({ home }: { home: string }) {
     updateAll,
     repairRuntime,
     setPath,
-  } = usePluginHosts(home);
+  } = plugins;
   const [batch, setBatch] = useState<PluginBatchResult | null>(null);
   const [manualHost, setManualHost] = useState<PluginHost | null>(null);
   const installed = hosts.filter(
@@ -663,16 +666,17 @@ export default function PluginInstallSettings({ home }: { home: string }) {
         />
       )}
       <PendingNotice
-        active={!scanned && !hosts.length}
+        active={!scanned && !hosts.length && !error}
         label={t("scanningHosts")}
         lines={3}
         minHeight={200}
       />
       <div className="settings-card">
         {hosts.map(renderHostRow)}
-        <LocalPluginSetups key={home} hostStatus={hosts} />
+        <LocalPluginSetups key={home} plugins={plugins} />
       </div>
       <PluginError message={error} details={errorDetails} />
+      <PluginError message={plugins.localError} />
       {verify.error && (
         <p role="alert" className="plugin-install-error">
           {verify.error}

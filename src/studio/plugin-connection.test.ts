@@ -12,6 +12,7 @@ import { errorResult } from "../agent/service";
 import { verifyState } from "./PluginInstallSettings";
 import {
   pluginErrorText,
+  externalHostAvailability,
   pluginHostState,
   pluginLibraryMismatch,
 } from "./usePluginHosts";
@@ -32,6 +33,18 @@ const record = (fields: Partial<AgentConnectionRecord>): AgentConnectionRecord =
   firstConnectedAt: at(0),
   lastConnectedAt: at(1),
   ...fields,
+});
+
+test("welcome waits for both host scans and recognizes every directly supported local host", () => {
+  const empty = { hosts: [], scanned: true, error: "", localHosts: [], localError: "" };
+  expect(externalHostAvailability(empty)).toBe("missing");
+  expect(externalHostAvailability({ ...empty, scanned: false })).toBe("checking");
+  expect(externalHostAvailability({ ...empty, localHosts: undefined })).toBe("checking");
+  expect(externalHostAvailability({ ...empty, localError: "scan failed" })).toBe("unavailable");
+  expect(externalHostAvailability({ ...empty, error: "scan failed" })).toBe("unavailable");
+  expect(externalHostAvailability({ ...empty, hosts: [host] })).toBe("found");
+  for (const local of ["cursor", "cursor-ide", "trae", "workbuddy", "gemini"] as const)
+    expect(externalHostAvailability({ ...empty, scanned: false, localHosts: [local] })).toBe("found");
 });
 
 test("verification compares calls with the current installation", () => {
