@@ -702,6 +702,7 @@ test("browser workbench, standalone CLI and a second client share real files and
       await new AgentService({ root: home }).readPage(
         project.id,
         original.document.id,
+        { detail: "full", rendered: false },
       )
     ).document.title,
   ).toBe("Agent saved");

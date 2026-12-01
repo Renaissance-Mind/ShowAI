@@ -710,11 +710,15 @@ export class AgentService extends CatalogService {
     await new ReadBaselines(this.store.root).remember(project, record);
     return readBoard(this.store, project, pageId, options);
   }
-  readPage(projectId: string, pageId: string): Promise<StructuredRead>;
   readPage(
     projectId: string,
     pageId: string,
-    options: PageReadOptions,
+    options: PageReadOptions & { detail: "full"; view?: "structured"; format?: "json" },
+  ): Promise<StructuredRead>;
+  readPage(
+    projectId: string,
+    pageId: string,
+    options?: PageReadOptions,
   ): Promise<PageReadResult>;
   async readPage(
     projectId: string,
