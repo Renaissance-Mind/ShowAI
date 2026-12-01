@@ -330,24 +330,25 @@ const WidgetBody = memo(function WidgetBody({
     [kind, definition],
   );
   useEffect(() => () => runtime.dispose(), [runtime]);
-  const pending = (
-    <PendingNotice
-      ref={queued.placeholder}
-      className="sb-block"
-      data-preview-pending="true"
-      label={t("loading")}
-      lines={2}
-      minHeight={
-        queued.height ??
-        (typeof data.height === "number"
-          ? data.height
-          : kind.startsWith("g2-")
-            ? 320
-            : 180)
-      }
-    />
-  );
-  if (!queued.mounted && !inline) return pending;
+  const minHeight =
+    queued.height ??
+    (typeof data.height === "number"
+      ? data.height
+      : kind.startsWith("g2-")
+        ? 320
+        : 180);
+  if (!queued.mounted && !inline)
+    return (
+      <div
+        ref={queued.placeholder}
+        className="sb-block showai-pending"
+        data-preview-pending="true"
+        role="status"
+        aria-label={t("loading")}
+        aria-busy="true"
+        style={{ minHeight }}
+      />
+    );
   if (!definition)
     return (
       <UnavailableBlock
@@ -375,7 +376,18 @@ const WidgetBody = memo(function WidgetBody({
   const Renderer = definition.renderer;
   return (
     <BlockBoundary key={kind} kind={kind} data={data} readOnly={readOnly}>
-      <Suspense fallback={pending}>
+      <Suspense
+        fallback={
+          <PendingNotice
+            ref={queued.placeholder}
+            className="sb-block"
+            data-preview-pending="true"
+            label={t("loading")}
+            lines={2}
+            minHeight={minHeight}
+          />
+        }
+      >
         <RichTextEnvironment.Provider value={environment}>
           <ComponentRuntimeProvider
             runtime={runtime}

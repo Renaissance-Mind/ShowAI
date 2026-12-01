@@ -1,65 +1,105 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MountQueue } from "./mount-queue";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
+import { build } from "esbuild";
+import { chromium, type Browser, type Page } from "playwright-core";
+import type { MountQueue } from "./mount-queue";
 
-const at = (top: number, height = 180) =>
-  ({
-    getBoundingClientRect: () => ({
-      top,
-      bottom: top + height,
-      width: height ? 600 : 0,
-      height,
-    }),
-  }) as unknown as HTMLElement;
+declare global {
+  interface Window {
+    queueModule: { MountQueue: typeof MountQueue };
+  }
+}
 
-describe("component mount queue", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.stubGlobal("window", { innerHeight: 800, setTimeout, clearTimeout });
+let browser: Browser;
+let page: Page;
+let bundle: string;
+beforeAll(async () => {
+  const result = await build({
+    entryPoints: ["src/components/blocks/mount-queue.ts"],
+    bundle: true,
+    write: false,
+    globalName: "queueModule",
+    format: "iife",
+    define: { "process.env.NODE_ENV": '"development"' },
   });
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    vi.useRealTimers();
-  });
+  bundle = result.outputFiles[0].text;
+  browser = await chromium.launch({ headless: true });
+});
+beforeEach(async () => {
+  page = await browser.newPage();
+  await page.addScriptTag({ content: bundle });
+});
+afterEach(async () => page.close());
+afterAll(async () => browser?.close());
 
-  it("mounts bodies near the view first, then in page order, three per batch", () => {
-    const queue = new MountQueue();
+it("batches visible bodies and promotes a scrolled target while an idle body awaits commit", async () => {
+  const state = await page.evaluateHandle(() => {
+    const queue = new window.queueModule.MountQueue();
     const mounted: string[] = [];
     const releases = new Map<string, () => void>();
-    const request = (name: string, element: HTMLElement) =>
+    const request = (name: string, top: number, left = 0) => {
+      const el = document.createElement("div");
+      el.dataset.mount = name;
+      el.style.cssText = `position:absolute;top:${top}px;left:${left}px;width:100px;height:20px`;
+      document.body.append(el);
       releases.set(
         name,
-        queue.request(element, () => mounted.push(name)),
+        queue.request(el, () => mounted.push(name)),
       );
-    request("top", at(-5000));
-    request("far below", at(9000));
-    request("hidden", at(0, 0));
-    request("next screen", at(1200));
-    request("just above", at(-600));
-    vi.runOnlyPendingTimers();
-    expect(mounted).toEqual(["next screen", "just above", "top"]);
-    releases.get("next screen")!();
-    releases.get("just above")!();
-    vi.runOnlyPendingTimers();
-    expect(mounted).toHaveLength(3);
-    releases.get("top")!();
-    vi.runOnlyPendingTimers();
-    expect(mounted).toEqual([
-      "next screen",
-      "just above",
-      "top",
-      "far below",
-      "hidden",
-    ]);
+    };
+    request("far", 0, 5000);
+    request("last", 4000);
+    for (let i = 0; i < 3; i++) request(`target ${i}`, 9000 + 20 * i);
+    for (let i = 0; i < 3; i++) request(String(i), 20 * i);
+    return { mounted, release: (name: string) => releases.get(name)!() };
   });
+  const mounts = () => state.evaluate((s) => s.mounted);
+  await expect.poll(mounts).toEqual(["0", "1", "2"]);
+  await state.evaluate(async (s) => {
+    s.release("0");
+    s.release("1");
+    await new Promise(requestAnimationFrame);
+  });
+  expect(await mounts()).toEqual(["0", "1", "2"]);
+  await state.evaluate((s) => s.release("2"));
+  await expect.poll(mounts).toEqual(["0", "1", "2", "far"]);
+  await page
+    .locator('[data-mount="target 0"]')
+    .evaluate((el) => el.scrollIntoView());
+  const visible = ["0", "1", "2", "far", "target 0", "target 1"];
+  await expect.poll(mounts).toEqual(visible);
+  await state.evaluate((s) => s.release("target 0"));
+  await expect.poll(mounts).toEqual([...visible, "target 2"]);
+  await state.evaluate((s) => {
+    s.release("target 1");
+    s.release("target 2");
+  });
+  await state.evaluate((s) => s.release("far"));
+  await expect.poll(mounts).toEqual([...visible, "target 2", "last"]);
+  await state.evaluate((s) => s.release("last"));
+});
 
-  it("drops a placeholder that goes away and mounts the rest for printing", () => {
-    const queue = new MountQueue();
+it("cancels removed and disposed requests and flushes only live bodies", async () => {
+  const mounted = await page.evaluate(async () => {
+    const queue = new window.queueModule.MountQueue();
     const mounted: string[] = [];
-    const release = queue.request(at(5000), () => mounted.push("removed"));
-    queue.request(at(6000), () => mounted.push("kept"));
-    release();
+    const request = (name: string) =>
+      queue.request(document.createElement("div"), () => mounted.push(name));
+    const remove = request("removed");
+    request("kept");
+    remove();
     queue.flush();
-    vi.runOnlyPendingTimers();
-    expect(mounted).toEqual(["kept"]);
+    queue.flush();
+    request("disposed");
+    await new Promise(requestAnimationFrame);
+    queue.dispose();
+    await new Promise<void>((done) => {
+      queue.request(document.createElement("div"), () => {
+        mounted.push("next");
+        done();
+      });
+    });
+    queue.dispose();
+    return mounted;
   });
+  expect(mounted).toEqual(["kept", "next"]);
 });
