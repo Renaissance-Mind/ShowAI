@@ -3,7 +3,7 @@
   "profile": "kimi",
   "declaredHostDisplay": "fragment-file",
   "commonVersion": "0.31.0",
-  "commonSha256": "7874a68fabc2c864fca0a03fd0d22ce2e87f85a6a440a5e9c9c1586246ffd7b0",
+  "commonSha256": "8afb0843703d627ea35c9c8ea33b0bdf660f00e025532b2c255d783db1ca5cdd",
   "commonFiles": {
     "collaborate-canvas/SKILL.md": "b3fc2445b3889916915a82cd11706c8741a387bf0f4a756b796e85392d71b728",
     "create-component/references/component-authoring.md": "3debe9a4e5ca925c9336b9c296abd55c65bffdd38a1a7027bc99baaab7c4e037",
@@ -39,7 +39,7 @@
     "use-showai/references/formats/versions.json": "d1ebcb8538935a66e4419a6f6665ee58f823a5d06c3409e5f0c8d6b6d01bebdd",
     "use-showai/references/formats/whiteboard.json": "b55528af26186934dd6a7c3e426ad9ef0e88ad1fb62c950c28fb6cff62221a02",
     "use-showai/references/host-display.md": "0c0dc167f849e4c9f6960ad4cb98bdedb30ec7e3a5296389f540acb75eca11ac",
-    "use-showai/references/import.md": "85db66e3c7a8abe16599e638e3caea53e666c85d72630ef23095d722d065a51c",
+    "use-showai/references/import.md": "d633d3ae74b126864dc46bb1f3c150ef5f258de051b2ab0d047e1c3837366b71",
     "use-showai/references/integration.md": "babc50ff994a59bbf3b7e874cbefbbc3ed6787ddb6ff2d1376cf27b9c10c6522",
     "use-showai/references/page-reading.md": "8c188aefe3b7007c6a6534692b6846a528f546158271597b06e67ba0f9792842",
     "use-showai/references/runtime.md": "8c1a599923f29c90e0961f0789e6967332cc5fce5bad15b4967644c7eee79542",

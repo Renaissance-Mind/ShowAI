@@ -11,6 +11,11 @@ export default defineMessages("imports", {
     resources: "附件",
     resourceSize: "{count}（{size}）",
     warnings: "提示（{count}）",
+    unmatchedRowPages:
+      "无法确定“{title}”的全部行与详情页如何对应。未确定的关联已留空，CSV 记录和详情页正文均已保留。",
+    wordEquationXml:
+      "第 {number} 个公式含有无法转换的结构或位置（{element}），已在页面中保留其 Office Math XML。",
+    wordPartEquations: "来自 {part} 的公式",
     problems: "未导入（{count}）",
     start: "导入",
     stop: "停止",
@@ -33,6 +38,11 @@ export default defineMessages("imports", {
     resources: "Attachments",
     resourceSize: "{count} ({size})",
     warnings: "Notes ({count})",
+    unmatchedRowPages:
+      "Could not match all records titled “{title}” to their detail pages. Uncertain links were left empty. The CSV records and detail pages were kept.",
+    wordEquationXml:
+      "Equation {number} uses an unsupported structure or location ({element}). Its Office Math XML was kept on the page.",
+    wordPartEquations: "Equations from {part}",
     problems: "Not imported ({count})",
     start: "Import",
     stop: "Stop",

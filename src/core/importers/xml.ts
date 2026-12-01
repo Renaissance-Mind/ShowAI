@@ -2,6 +2,7 @@ export interface XmlElement {
   name: string;
   attrs: Record<string, string>;
   children: XmlNode[];
+  sourceXml?: string;
 }
 export type XmlNode = XmlElement | string;
 
@@ -31,16 +32,28 @@ const TAG =
   /<(\/?)([A-Za-z_][\w.:-]*)((?:\s+[\w.:-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/y;
 const ATTR = /([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
 
-export function parseXml(source: string): XmlElement {
+interface XmlOptions {
+  prefixes?: ReadonlyMap<string, string>;
+  capture?: (name: string) => boolean;
+}
+
+export function parseXml(source: string, options: XmlOptions = {}): XmlElement {
   const root: XmlElement = { name: "#document", attrs: {}, children: [] };
-  const stack: XmlElement[] = [root];
+  const stack = [
+    {
+      element: root,
+      name: root.name,
+      aliases: new Map<string, string>(),
+      start: 0,
+    },
+  ];
   let index = 0;
   while (index < source.length) {
     const open = source.indexOf("<", index);
     const end = open < 0 ? source.length : open;
     if (end > index) {
       const text = source.slice(index, end);
-      if (stack.length > 1) stack.at(-1)!.children.push(unescape(text));
+      if (stack.length > 1) stack.at(-1)!.element.children.push(unescape(text));
     }
     if (open < 0) break;
     const after = (marker: string) => {
@@ -53,7 +66,7 @@ export function parseXml(source: string): XmlElement {
     else if (source.startsWith("<!--", open)) index = after("-->") + 3;
     else if (source.startsWith("<![CDATA[", open)) {
       const close = after("]]>");
-      stack.at(-1)!.children.push(source.slice(open + 9, close));
+      stack.at(-1)!.element.children.push(source.slice(open + 9, close));
       index = close + 3;
     } else if (source.startsWith("<!", open)) index = after(">") + 1;
     else {
@@ -65,13 +78,41 @@ export function parseXml(source: string): XmlElement {
         const current = stack.pop();
         if (!current || current.name !== name)
           throw new Error(`Mismatched XML end tag </${name}>.`);
+        if (options.capture?.(current.element.name))
+          current.element.sourceXml = source.slice(
+            current.start,
+            TAG.lastIndex,
+          );
       } else {
+        const parent = stack.at(-1)!;
+        let aliases = parent.aliases;
+        if (options.prefixes && attributes.includes("xmlns")) {
+          aliases = new Map(aliases);
+          for (const [, key, double, single] of attributes.matchAll(ATTR)) {
+            if (key !== "xmlns" && !key.startsWith("xmlns:")) continue;
+            const prefix = key.slice(6);
+            const canonical = options.prefixes.get(double ?? single ?? "");
+            if (canonical) aliases.set(prefix, canonical);
+            else aliases.delete(prefix);
+          }
+        }
+        const canonicalName = (key: string, attribute = false) => {
+          const colon = key.indexOf(":");
+          if (attribute && colon < 0) return key;
+          const prefix = aliases.get(colon < 0 ? "" : key.slice(0, colon));
+          return prefix ? prefix + ":" + key.slice(colon + 1) : key;
+        };
         const attrs: Record<string, string> = {};
         for (const [, key, double, single] of attributes.matchAll(ATTR))
-          attrs[key] = unescape(double ?? single ?? "");
-        const element: XmlElement = { name, attrs, children: [] };
-        stack.at(-1)!.children.push(element);
-        if (!selfClosing) stack.push(element);
+          attrs[canonicalName(key, true)] = unescape(double ?? single ?? "");
+        const element: XmlElement = {
+          name: canonicalName(name),
+          attrs,
+          children: [],
+        };
+        parent.element.children.push(element);
+        if (!selfClosing) stack.push({ element, name, aliases, start: open });
+        else if (options.capture?.(element.name)) element.sourceXml = match[0];
       }
       index = TAG.lastIndex;
     }

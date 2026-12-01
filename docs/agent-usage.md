@@ -207,6 +207,8 @@ Every successful `--json` command returns `{ "ok": true, "data": ... }`. Failure
 
 Only `import` and `datasets transform` support `--dry-run`. The CLI rejects unknown or unsupported options before opening the library. With `--json`, these errors use the same JSON format.
 
+For file imports, preview conversion notes with `showai import PATH --project PROJECT --dry-run --json`. The import receipt keeps those notes in `plan.warnings`. Notion rows with the same title use exported page IDs or matching properties to identify their detail pages. Unresolved rows keep their data and their detail pages stay available separately. Word equations become editable inline or display formulas. Unsupported Office Math is preserved as XML with its location in the notes.
+
 ## Page and Board containers
 
 New resources use artifact v3 and default to Page. Use `pages create --kind board` for a spatial workspace. `showai guide containers --json` describes recursive surfaces, parent-owned frames, per-surface views and drawing nodes. Content lives in the tree, frames in layout and saved views in surfaceViews. The project folder parentId differs from a content operation's container parentId.

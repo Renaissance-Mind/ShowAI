@@ -200,6 +200,8 @@ showai guide catalog --json
 
 只有 `import` 和 `datasets transform` 支持 `--dry-run`。CLI 会在打开内容库之前拒绝未知选项和当前命令不支持的选项。使用 `--json` 时，这些错误也按上述 JSON 格式返回。
 
+用 `showai import PATH --project PROJECT --dry-run --json` 预览文件转换提示。导入回执的 `plan.warnings` 也保留这些提示。Notion 同名记录按导出页面 ID 或可核对的属性关联详情页。无法确定对应关系时，记录保留原数据，详情页仍可单独打开。Word 公式可作为行内或独立公式继续编辑。无法转换的 Office Math 保留为 XML，提示中会标明来源位置。
+
 ## 项目与页面
 
 用 `pages read --detail outline` 查看块 ID 和绑定数据集的身份、版本。页面源与绑定数据合计超过 256 KiB 时，默认结构化读取返回大纲。指定块或传 `--detail full` 可读取具体值。Markdown 读回保留编号、嵌套列表和手动换行。
