@@ -957,6 +957,46 @@ describe("workspace sessions against the real loopback workbench", () => {
       expect(saved.document.title).toBe("Native packet N+1");
     }finally{release.release();await held}
   });
+  it("opens the next page while a superseded read is still in flight", async () => {
+    const releaseRead = deferred();
+    let checkingRecovery = false;
+    const workspace = new PageSessions({
+      clientId: "switching-reader",
+      invoke: async <T>(action: string, args: Record<string, unknown> = {}) => {
+        if (action === "pages:get" && args.pageId === first.document.id)
+          await releaseRead.promise;
+        if (action === "drafts:list" && args.resourceId === first.document.id)
+          checkingRecovery = true;
+        return invoke<T>(action, args);
+      },
+    });
+    workspace.setHome(home);
+    const delayed = workspace.open(project, first.document.id);
+    try {
+      await expect.poll(() => checkingRecovery).toBe(true);
+      expect(workspace.getSnapshot().opening?.pageId).toBe(first.document.id);
+      await expect(workspace.open(project, second.document.id)).resolves.toBe(true);
+      await expect(delayed).resolves.toBe(false);
+      expect(workspace.getSnapshot().opening).toBeNull();
+      releaseRead.release();
+      await expect.poll(() => workspace.sessionFor(project, first.document.id)?.getSnapshot().draft?.id)
+        .toBe(first.document.id);
+      expect(workspace.getSnapshot().active?.getSnapshot().draft?.id).toBe(second.document.id);
+    } finally {
+      releaseRead.release();
+      await delayed;
+      await workspace.shutdown();
+    }
+  });
+
+  it("clears opening feedback and keeps the current page on a deleted target", async () => {
+    await sessions.open(project, first.document.id);
+    await invoke("pages:remove", { projectId: project, pageId: second.document.id });
+    await expect(sessions.open(project, second.document.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(sessions.getSnapshot().opening).toBeNull();
+    expect(sessions.getSnapshot().active?.getSnapshot().draft?.id).toBe(first.document.id);
+  });
+
   it("retains locally and switches while the actual database writer is busy", async () => {
     const a = await warm();
     const entered = deferred(),

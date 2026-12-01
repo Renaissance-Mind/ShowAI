@@ -3,7 +3,11 @@ export class LatestRequest {
   private ticket = 0;
   private waiting?: { start: () => void; drop: () => void };
   constructor(
-    private readonly hooks: { start?: () => void; settle?: () => void } = {},
+    private readonly hooks: {
+      start?: () => void;
+      settle?: () => void;
+      supersede?: () => void;
+    } = {},
   ) {}
   get busy() {
     return this.running;
@@ -11,6 +15,7 @@ export class LatestRequest {
   run<T>(fallback: T, task: (current: () => boolean) => Promise<T>): Promise<T> {
     if (this.running) {
       this.ticket++;
+      this.hooks.supersede?.();
       return new Promise<T>((resolve, reject) => {
         this.waiting?.drop();
         this.waiting = {

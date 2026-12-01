@@ -21,9 +21,11 @@ function CountUp({ value }: { value: string }) {
   const element = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const target = element.current;
+    const text = target?.firstChild;
+    if (!target || !(text instanceof Text)) return;
+    if (text.data !== value) text.data = value;
     const match = countable.exec(value);
     if (
-      !target ||
       !match ||
       typeof IntersectionObserver === "undefined" ||
       matchMedia("(prefers-reduced-motion: reduce)").matches ||
@@ -35,24 +37,24 @@ function CountUp({ value }: { value: string }) {
     const year = !fraction && /^(19|20)\d\d$/.test(integer);
     if (!end || year) return;
     const digits = Math.max(0, fraction.length - 1);
-    const format = (current: number) =>
-      prefix +
-      current.toLocaleString("en-US", {
-        minimumFractionDigits: digits,
-        maximumFractionDigits: digits,
-        useGrouping: integer.includes(","),
-      }) +
-      suffix;
+    const formatter = new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+      useGrouping: integer.includes(","),
+    });
+    const format = (current: number) => prefix + formatter.format(current) + suffix;
+    const display = (next: string) => {
+      if (text.data !== next) text.data = next;
+    };
     let frame = 0;
     const count = () => {
       observer.disconnect();
       target.setAttribute("aria-busy", "true");
-      target.textContent = format(0);
+      display(format(0));
       const start = performance.now();
       const step = (now: number) => {
         const progress = Math.min(1, (now - start) / 1000);
-        target.textContent =
-          progress < 1 ? format(end * (1 - (1 - progress) ** 4)) : value;
+        display(progress < 1 ? format(end * (1 - (1 - progress) ** 4)) : value);
         if (progress < 1) frame = requestAnimationFrame(step);
         else target.removeAttribute("aria-busy");
       };
@@ -73,7 +75,7 @@ function CountUp({ value }: { value: string }) {
       observer.disconnect();
       cancelAnimationFrame(frame);
       target.removeAttribute("aria-busy");
-      target.textContent = value;
+      display(value);
     };
   }, [value]);
   return (

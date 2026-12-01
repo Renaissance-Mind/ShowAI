@@ -246,6 +246,7 @@ export function StudioViews({
   return (
     <div
       ref={catalogScrollRef}
+      inert={!!page.opening && view === "page"}
       tabIndex={view === "project" ? -1 : undefined}
       onKeyDown={(event) => {
         if (

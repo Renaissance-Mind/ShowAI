@@ -544,8 +544,10 @@ export function createWorkbench(
     conditional?: Record<string, unknown>,
   ) {
     return withLibrarySnapshot(store.root, async () => {
-      const record = await store.readPage(id, page);
-      const project = await store.readProject(id);
+      const [record, project] = await Promise.all([
+        store.readPage(id, page),
+        store.readProject(id),
+      ]);
       const parentId = record.document.parentId;
       if (
         project.archived ||
@@ -574,14 +576,15 @@ export function createWorkbench(
   }
 
   async function enrichPage(id: string, record: PageRecord, known?: unknown) {
-    const projectConnection = (
-      await syncManager(store.root).configuration()
-    ).projects.find((project) => project.projectId === id);
-    const components = await resolveDocumentComponents(
-      store.root,
-      record.document,
-      id,
-    );
+    const manager = syncManager(store.root);
+    const library = versionedLibrary(store.root);
+    const [config, components, conflicts, entry] = await Promise.all([
+      manager.configuration(),
+      resolveDocumentComponents(store.root, record.document, id),
+      manager.retainedConflicts(id),
+      record.revision && library ? library.entryAt(record.revision) : undefined,
+    ]);
+    const projectConnection = config.projects.find((project) => project.projectId === id);
     const key = (component: {
       id: string;
       version: string;
@@ -603,16 +606,11 @@ export function createWorkbench(
             ref && typeof ref === "object" && key(ref) === key(component),
         ),
       );
-    const library = record.revision ? versionedLibrary(store.root) : null;
     return {
       ...record,
-      ...(library
-        ? { changedBy: changeAuthor(await library.entryAt(record.revision!)) }
-        : {}),
-      incomingCrossDevice: !!(await remoteSaveOrigin(store.root, id, record)),
-      retainedSyncConflicts: (
-        await syncManager(store.root).retainedConflicts(id)
-      ).filter(
+      ...(entry ? { changedBy: changeAuthor(entry) } : {}),
+      incomingCrossDevice: !!(await remoteSaveOrigin(store.root, id, entry?.syncOrigin)),
+      retainedSyncConflicts: conflicts.filter(
         (item) =>
           item.originalPageId === record.document.id ||
           item.variants.some(

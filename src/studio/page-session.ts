@@ -864,12 +864,15 @@ export function createPageSession(options: PageSessionOptions): PageSession {
     if (!(await flush())) return false;
     if (opening.current !== ticket) return false;
     const fetchedAtBase = base.current;
-    const loaded =
-      initial ??
-      (await options.invoke<LoadedPage>("pages:get", {
-        projectId,
-        pageId,
-      }));
+    const listDrafts = () => options.invoke<EditorDraftRecord[]>("drafts:list", {
+      kind: "page",
+      projectId,
+      resourceId: pageId,
+    });
+    const [loaded, coldDrafts] = await Promise.all([
+      initial ?? options.invoke<LoadedPage>("pages:get", { projectId, pageId }),
+      !initial && !current.current ? listDrafts() : undefined,
+    ]);
     if (opening.current !== ticket) return false;
     if (!(await flush()) || opening.current !== ticket) return false;
     if (
@@ -880,13 +883,7 @@ export function createPageSession(options: PageSessionOptions): PageSession {
       return true;
     install(projectId, loaded);
     restoreExternalChange(projectId, loaded);
-    const drafts = initial
-      ? []
-      : await options.invoke<EditorDraftRecord[]>("drafts:list", {
-          kind: "page",
-          projectId,
-          resourceId: pageId,
-        });
+    const drafts = initial ? [] : (coldDrafts ?? await listDrafts());
     if (
       opening.current !== ticket ||
       projectRef.current !== projectId ||

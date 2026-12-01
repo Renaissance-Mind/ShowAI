@@ -42,6 +42,7 @@ export interface BackgroundPageIssue {
 }
 interface WorkspaceSnapshot {
   active: PageSession | null;
+  opening: { projectId: string; pageId: string } | null;
   activeView: string | null;
   previewView: string | null;
   views: readonly PageViewSession[];
@@ -66,6 +67,7 @@ export class PageSessions {
     { projectId: string; read: Promise<LoadedPage>; until: number }
   >();
   private ticket = 0;
+  private cancelPreparation?: () => void;
   private previewTicket = 0;
   private pendingPages = new Map<string, Promise<PageSession | null>>();
   private splitTickets = new Map<string, number>();
@@ -74,6 +76,7 @@ export class PageSessions {
   private retirementIssues: (BackgroundPageIssue & { home?: string })[] = [];
   private snapshot: WorkspaceSnapshot = {
     active: null,
+    opening: null,
     activeView: null,
     previewView: null,
     views: [],
@@ -84,6 +87,7 @@ export class PageSessions {
     readonly options: PageSessionOptions & {
       maximumViews?: number;
       maximumViewBytes?: number;
+      flushInlineInk?: () => Promise<unknown> | undefined;
     },
   ) {}
   getSnapshot = () => this.snapshot;
@@ -129,6 +133,7 @@ export class PageSessions {
   }
   setHome(home: string) {
     if (this.home === home) return;
+    this.cancelOpening();
     if (
       [...new Set(this.pages.values())].some(
         (session) => session.isDirty() && !session.isDurable(),
@@ -148,7 +153,7 @@ export class PageSessions {
     this.pendingPages.clear();
     this.splitTickets.clear();
     this.home = home;
-    this.publish({ active: null, activeView: null, previewView: null, views: [] });
+    this.publish({ active: null, opening: null, activeView: null, previewView: null, views: [] });
   }
   private retire(session: PageSession) {
     const state = session.getSnapshot();
@@ -295,7 +300,7 @@ export class PageSessions {
     tabId = "primary",
     initial?: LoadedPage,
   ) {
-    const show = await this.prepare(projectId, pageId, initial);
+    const show = await this.prepare(projectId, pageId, tabId, initial);
     return !!show && show(tabId);
   }
   private loadPage(projectId: string, pageId: string, initial?: LoadedPage) {
@@ -464,32 +469,60 @@ export class PageSessions {
   async prepare(
     projectId: string,
     pageId: string,
+    tabId?: string,
     initial?: LoadedPage,
   ): Promise<((tabId: string) => boolean) | null> {
     if (!this.home) {
       const info = await this.options.invoke<{ home: string }>("app:info");
       this.setHome(info.home);
     }
+    this.cancelOpening();
     const ticket = ++this.ticket;
-    if (!(await this.closePreview()) || ticket !== this.ticket) return null;
-    this.retirementIssues = this.retirementIssues.filter(
-      (issue) => issue.pageId !== pageId || issue.projectId !== projectId,
+    const superseded = new Promise<null>((resolve) => {
+      this.cancelPreparation = () => resolve(null);
+    });
+    const cached = this.sessionFor(projectId, pageId);
+    const mounted = this.snapshot.views.some(
+      (view) => view.tabId === tabId && view.session === cached,
     );
-    const previous = this.snapshot.active;
-    if (previous && !(await previous.leave())) return null;
-    if (ticket !== this.ticket) return null;
-    const session = await this.loadPage(projectId, pageId, initial);
-    if (!session) return null;
-    if (ticket !== this.ticket) return null;
-    const target = session;
-    return (tabId) => {
-      if (ticket !== this.ticket) return false;
-      this.retainView(target, tabId);
-      if (this.stale.has(target)) void this.refresh(target);
-      return true;
-    };
+    if ((!initial && !mounted) || this.snapshot.active?.isDirty())
+      this.publish({ opening: { projectId, pageId } });
+    try {
+      if (!initial) this.prefetch(projectId, pageId);
+      await this.options.flushInlineInk?.();
+      if (ticket !== this.ticket) return null;
+      if (!(await this.closePreview()) || ticket !== this.ticket) return null;
+      this.retirementIssues = this.retirementIssues.filter(
+        (issue) => issue.pageId !== pageId || issue.projectId !== projectId,
+      );
+      const previous = this.snapshot.active;
+      if (previous && !(await previous.leave())) return null;
+      if (ticket !== this.ticket) return null;
+      const session = await Promise.race([this.loadPage(projectId, pageId, initial), superseded]);
+      if (!session || ticket !== this.ticket) return null;
+      return (tabId) => {
+        if (ticket !== this.ticket) return false;
+        this.retainView(session, tabId);
+        if (this.stale.has(session)) void this.refresh(session);
+        return true;
+      };
+    } finally {
+      if (ticket === this.ticket) {
+        this.cancelPreparation = undefined;
+        if (this.snapshot.opening) this.publish({ opening: null });
+      }
+    }
+  }
+  cancelOpening() {
+    if (!this.cancelPreparation) return;
+    this.ticket++;
+    this.cancelPreparation();
+    this.cancelPreparation = undefined;
+    if (this.snapshot.opening) this.publish({ opening: null });
   }
   async leave() {
+    this.cancelOpening();
+    await this.options.flushInlineInk?.();
     if (!(await this.closePreview())) return false;
     return this.snapshot.active ? this.snapshot.active.leave() : true;
   }
@@ -517,8 +550,8 @@ export class PageSessions {
     return !!show && show();
   }
   async prepareClear(): Promise<(() => boolean) | null> {
+    this.cancelOpening();
     const ticket = ++this.ticket;
-    if (!(await this.closePreview()) || ticket !== this.ticket) return null;
     if (!(await this.leave()) || ticket !== this.ticket) return null;
     return () => {
       if (ticket !== this.ticket) return false;
@@ -731,6 +764,7 @@ export class PageSessions {
     );
   }
   async shutdown() {
+    this.cancelOpening();
     const results=await Promise.all(
       [...new Set(this.pages.values())].map((session) => session.leave()),
     );

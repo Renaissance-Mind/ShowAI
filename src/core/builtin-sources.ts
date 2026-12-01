@@ -16,6 +16,10 @@ import richTextDropCursor from "../components/rich-text/drop-cursor-cleanup.ts?r
 import richTextInsertion from "../components/rich-text/component-insertion.ts?raw";
 import richTextNodeViews from "../components/rich-text/NodeViews.tsx?raw";
 import richTextComponent from "../components/rich-text/RichText.tsx?raw";
+import richTextLoader from "../components/rich-text/load-editor.ts?raw";
+import pendingNotice from "../ui/PendingNotice.tsx?raw";
+import pendingStyles from "../ui/pending.css?raw";
+import delayedFlag from "../ui/delayed-flag.ts?raw";
 import richTextEditor from "../components/rich-text/RichTextEditor.tsx?raw";
 import richTextMentionSources from "../components/rich-text/mention-sources.ts?raw";
 import titleMatchSource from "../components/title-match.ts?raw";
@@ -281,6 +285,10 @@ const sources: Record<string, string> = {
   "rich-text/component-insertion.ts": richTextInsertion,
   "rich-text/NodeViews.tsx": richTextNodeViews,
   "rich-text/RichText.tsx": richTextComponent,
+  "rich-text/load-editor.ts": richTextLoader,
+  "ui/PendingNotice.tsx": pendingNotice,
+  "ui/pending.css": pendingStyles,
+  "ui/delayed-flag.ts": delayedFlag,
   "rich-text/RichTextEditor.tsx": richTextEditor,
   "rich-text/mention-sources.ts": richTextMentionSources,
   "title-match.ts": titleMatchSource,
@@ -514,6 +522,7 @@ export const builtinSources: Record<string, string> = Object.fromEntries(
   Object.entries(sources).map(([name, source]) => [
     name,
     source
+      .replaceAll('"../../ui/PendingNotice"', '"../ui/PendingNotice"')
       .replaceAll('"../../surface/native-ink.mjs"', '"./native-ink.mjs"')
       .replaceAll(
         '"../../surface/NativeInkPreview"',

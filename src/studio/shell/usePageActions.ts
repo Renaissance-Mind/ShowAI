@@ -130,18 +130,23 @@ export function usePageActions({
     plan: StagedImportPlan;
     destination: string;
   } | null>(null);
-  const [importers, setImporters] = useState<
-    { id: string; name: string; extensions: string[] }[]
-  >([]);
+  type Importer = { id: string; name: string; extensions: string[] };
+  const [importerCatalog, setImporterCatalog] = useState<{
+    projectId: string;
+    items: Importer[];
+  }>();
+  const importerRequest = useRef(0);
+  const importers = importerCatalog?.projectId === selectedProject ? importerCatalog.items : [];
   const loadImporters = () => {
-    if (!selectedProject || codexWorkbench()?.remote) return setImporters([]);
+    const request = ++importerRequest.current;
+    if (!selectedProject || codexWorkbench()?.remote) return;
     void desktop
-      .invoke<{
-        importers: { id: string; name: string; extensions: string[] }[];
-      }>("imports:importers", { projectId: selectedProject })
-      .then((result) => setImporters(result.importers), report);
+      .invoke<{ importers: Importer[] }>("imports:importers", { projectId: selectedProject })
+      .then((result) => {
+        if (request === importerRequest.current)
+          setImporterCatalog({ projectId: selectedProject, items: result.importers });
+      }, report);
   };
-  useEffect(loadImporters, [selectedProject]);
   const [packagingDecision, setPackagingDecision] = useState<{
     plan: PackagingPlan;
     decide: (decisions: PackagingDecisions | null) => void;
