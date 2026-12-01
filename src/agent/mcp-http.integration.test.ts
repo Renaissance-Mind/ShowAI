@@ -644,10 +644,15 @@ describe("synchronized HTTP page write receipts", () => {
     "before-call",
     "before-upload",
     "merge",
-  ].flatMap((timing) => profiles.map((profile) => [timing, profile] as const));
+  ].flatMap((timing) => profiles.flatMap((profile) => {
+    const writes = timing === "before-upload"
+      ? ["page_apply", "page_save"]
+      : [profile === "source" ? "page_save" : "page_apply"];
+    return writes.map((write) => [timing, profile, write] as const);
+  }));
   test.each(cases)(
-    "returns the saved page for %s with the %s response",
-    async (timing, profile) => {
+    "returns the saved page for %s with the %s response to %s",
+    async (timing, profile, write) => {
       const created = data(
         await call("page_create", { title: "Shared title" }),
       );
@@ -690,7 +695,6 @@ describe("synchronized HTTP page write receipts", () => {
           }
         };
       }
-      const write = profile === "source" ? "page_save" : "page_apply";
       const result = await call(write, {
         pageId: original,
         baseHash: initial.hash,
@@ -791,11 +795,12 @@ describe("synchronized HTTP page write receipts", () => {
       if (evidence) {
         await mkdir(evidence, { recursive: true });
         await writeFile(
-          join(evidence, `http-page-${timing}-${profile}.json`),
+          join(evidence, `http-page-${timing}-${profile}-${write}.json`),
           JSON.stringify(
             {
               timing,
               profile,
+              write,
               originalPageId: original,
               desktopPublications: publications,
               receipt: result.structuredContent,
