@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import { onPreviewActivity } from "../../studio/preview-work";
+import { onInputActivity } from "../../ui/input-activity";
 import { useReaderStateScope } from "../../surface/reader-state";
 
 const VISIBLE_BATCH = 3;
@@ -82,7 +82,7 @@ export class MountQueue {
         }
         this.schedule();
       });
-      this.unsubscribeActivity = onPreviewActivity((active) => {
+      this.unsubscribeActivity = onInputActivity((active) => {
         this.interacting = active;
         this.schedule();
       });

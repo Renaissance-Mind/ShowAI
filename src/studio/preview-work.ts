@@ -1,3 +1,5 @@
+import { onInputActivity } from "../ui/input-activity";
+
 export class PreviewQueue {
   private pending: (() => void)[] = [];
   private running = false;
@@ -56,92 +58,22 @@ export class PreviewQueue {
 }
 
 let queue: PreviewQueue | undefined;
-let inputPaused = false;
-const activityListeners = new Set<(paused: boolean) => void>();
 function previewQueue() {
   if (!queue) {
-    queue = new PreviewQueue((run) =>
+    const nextQueue = new PreviewQueue((run) =>
       window.requestIdleCallback(run, { timeout: 1000 }),
     );
-    const pointers = new Set<number>();
-    let idle: ReturnType<typeof setTimeout>;
-    const pause = (value: boolean) => {
-      queue!.pause(value);
-      if (inputPaused === value) return;
-      inputPaused = value;
-      for (const listener of activityListeners) listener(value);
-    };
-    const defer = () => {
-      pause(true);
-      clearTimeout(idle);
-      idle = setTimeout(() => {
-        if (!pointers.size) pause(false);
-      }, 160);
-    };
-    window.addEventListener(
-      "pointerdown",
-      (event) => {
-        pointers.add(event.pointerId);
-        defer();
-      },
-      true,
-    );
-    for (const type of [
-      "pointerup",
-      "pointercancel",
-      "lostpointercapture",
-    ] as const)
-      window.addEventListener(
-        type,
-        (event) => {
-          pointers.delete(event.pointerId);
-          defer();
-        },
-        true,
-      );
-    for (const type of ["wheel", "scroll"])
-      window.addEventListener(type, defer, { capture: true, passive: true });
-    window.addEventListener(
-      "keydown",
-      (event) => {
-        if (event.key === "Escape") pointers.clear();
-        defer();
-      },
-      true,
-    );
-    window.addEventListener(
-      "pointermove",
-      (event) => {
-        if (!event.buttons && pointers.size) {
-          pointers.clear();
-          defer();
-        }
-      },
-      true,
-    );
-    window.addEventListener("blur", () => {
-      pointers.clear();
-      defer();
-    });
-    defer();
+    queue = nextQueue;
+    onInputActivity((paused) => nextQueue.pause(paused));
   }
   return queue;
-}
-
-export function onPreviewActivity(listener: (paused: boolean) => void) {
-  previewQueue();
-  activityListeners.add(listener);
-  listener(inputPaused);
-  return () => {
-    activityListeners.delete(listener);
-  };
 }
 
 let desktopActivityRegistered = false;
 export function trackDesktopPreviewActivity() {
   if (!window.showai?.pageThumbnails || desktopActivityRegistered) return;
   desktopActivityRegistered = true;
-  onPreviewActivity((paused) => {
+  onInputActivity((paused) => {
     void window
       .showai!.invoke("pages:thumbnailActivity", { paused })
       .catch((reason) =>
