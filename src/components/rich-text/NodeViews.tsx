@@ -24,6 +24,7 @@ import {
 import { ChevronRight } from "../../ui/icons";
 import { TextSelection } from "@tiptap/pm/state";
 import { MAX_STEPS, StepperBar, stepTitle } from "./Stepper";
+import { setFindTarget, useFindStep, useFindTarget } from "./find-disclosure";
 import { RichTextEnvironment } from "./environment";
 import { useTranslator } from "../../i18n/react";
 import messages from "../../i18n/messages/richText";
@@ -178,9 +179,12 @@ export function ToggleView({ node, updateAttributes, editor }: NodeViewProps) {
     Boolean(node.attrs.open),
     { block: node.attrs.id ?? null, accept: (value) => typeof value === "boolean" },
   );
-  const open = editable ? editingOpen : readingOpen;
+  const ref = useRef<HTMLDivElement>(null);
+  const found = useFindTarget(ref);
+  const open = !!found || (editable ? editingOpen : readingOpen);
   return (
     <NodeViewWrapper
+      ref={ref}
       style={richTextStyle(node.attrs.componentStyle)}
       className={`document-toggle${open ? " is-open" : ""}`}
       data-block-id={node.attrs.id ?? undefined}
@@ -190,9 +194,11 @@ export function ToggleView({ node, updateAttributes, editor }: NodeViewProps) {
           aria-label={open ? t("toggle.collapse") : t("toggle.expand")}
           aria-expanded={open}
           onClick={() => {
-            if (!editor.isEditable) return setReadingOpen(!open);
-            setOpen(!open);
-            updateAttributes({ open: !open });
+            const next = !open;
+            if (found) setFindTarget(null);
+            if (!editor.isEditable) return setReadingOpen(next);
+            setOpen(next);
+            if (next !== node.attrs.open) updateAttributes({ open: next });
           }}
         >
           <ChevronRight size={16} />
@@ -228,7 +234,9 @@ export function StepperView({ node, editor, getPos }: NodeViewProps) {
     accept: Number.isInteger,
   });
   const count = node.childCount;
-  const current = Math.min(active, count - 1);
+  const ref = useRef<HTMLDivElement>(null);
+  const found = useFindStep(ref, ":scope > .stepper-steps > [data-node-view-content-react] > [data-step]");
+  const current = Math.min(found >= 0 ? found : active, count - 1);
   const titles = Array.from({ length: count }, (_, index) =>
     stepTitle(node.child(index).attrs.title, index),
   );
@@ -315,9 +323,13 @@ export function StepperView({ node, editor, getPos }: NodeViewProps) {
     <NodeViewWrapper
       style={richTextStyle(node.attrs.componentStyle)}
       className="document-stepper"
+      ref={ref}
       data-block-id={node.attrs.id ?? undefined}
     >
-      <StepperBar titles={titles} active={current} onSelect={setActive} />
+      <StepperBar titles={titles} active={current} onSelect={(step) => {
+        if (found >= 0) setFindTarget(null);
+        setActive(step);
+      }} />
       {editable && (
         <div className="stepper-edit" contentEditable={false}>
           <input

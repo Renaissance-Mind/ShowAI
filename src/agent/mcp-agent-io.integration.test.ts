@@ -7,6 +7,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer } from "./mcp";
 import { createLibraryMcpServer } from "./mcp-library";
 import { openLibrary } from "../core/open-library";
+import { FileStore } from "../core/store";
 import { syncManager } from "../sync/manager";
 import { AgentService } from "./service";
 import { componentWidgetData, saveComponent } from "../core/catalog";
@@ -145,6 +146,69 @@ afterAll(async () => {
   await syncManager(root).stop();
   await rm(root, { recursive: true, force: true });
   await rm(files, { recursive: true, force: true });
+});
+
+test("library MCP recovers a page revision only from that connection's successful live page read", async () => {
+  const reader = await connect(createLibraryMcpServer({ root }));
+  const writer = await connect(createLibraryMcpServer({ root }));
+  const { document, hash } = await ok(reader, "page_create", {
+    projectId,
+    title: "Per-connection read",
+  });
+  const args = {
+    projectId,
+    pageId: document.id,
+    baseHash: hash,
+    operations: [{ type: "page.set", fields: { title: "Edited" } }],
+  };
+  await ok(reader, "page_read", {
+    projectId,
+    pageId: document.id,
+    rendered: false,
+  });
+  await ok(writer, "pages_list", { projectId });
+  await failed(writer, "page_read", {
+    projectId,
+    pageId: document.id,
+    expectedHash: "0".repeat(64),
+  });
+  expect((await failed(writer, "page_apply", args)).code).toBe(
+    "INVALID_ARGUMENTS",
+  );
+  expect((await ok(reader, "page_apply", args)).title).toBe("Edited");
+});
+
+test("file-library page_save and page_apply advertise and accept hash-only edits", async () => {
+  const legacy = join(files, "legacy");
+  const project = await new FileStore(legacy).createProject({
+    name: "File library",
+  });
+  const client = await connect(
+    createMcpServer({ root: legacy, projectId: project.id }),
+  );
+  const tools = (await client.listTools()).tools;
+  for (const name of ["page_apply", "page_save"])
+    expect(
+      tools.find((tool) => tool.name === name)?.inputSchema.required,
+    ).not.toContain("baseRevision");
+  const page = await ok(client, "page_create", { title: "Original" });
+  const pageId = page.document.id;
+  const applied = await ok(client, "page_apply", {
+    pageId,
+    baseHash: page.hash,
+    operations: [{ type: "page.set", fields: { title: "Applied" } }],
+    response: "source",
+  });
+  expect(applied.revision).toBeUndefined();
+  expect(
+    (
+      await ok(client, "page_save", {
+        pageId,
+        baseHash: applied.hash,
+        document: { ...applied.document, title: "Saved" },
+      })
+    ).title,
+  ).toBe("Saved");
 });
 
 test("component.ref.set upgrades blocks in place, checks props and follows datasets", async () => {
@@ -368,6 +432,7 @@ test("large inputs come from local JSON files with precise errors", async () => 
   const syntax = await failed(client, "page_apply", {
     pageId: page.document.id,
     baseHash: applied.hash,
+    baseRevision: applied.revision,
     operationsFile: broken,
   });
   expect(syntax.code).toBe("INVALID_DATA");
@@ -378,6 +443,7 @@ test("large inputs come from local JSON files with precise errors", async () => 
       await failed(client, "page_apply", {
         pageId: page.document.id,
         baseHash: applied.hash,
+        baseRevision: applied.revision,
         operationsFile: "relative/operations.json",
       })
     ).code,
@@ -387,6 +453,7 @@ test("large inputs come from local JSON files with precise errors", async () => 
       await failed(client, "page_apply", {
         pageId: page.document.id,
         baseHash: applied.hash,
+        baseRevision: applied.revision,
         operations: [],
         operationsFile: operations,
       })
@@ -399,6 +466,7 @@ test("large inputs come from local JSON files with precise errors", async () => 
       await failed(client, "page_apply", {
         pageId: page.document.id,
         baseHash: applied.hash,
+        baseRevision: applied.revision,
         operationsFile: notList,
       })
     ).message,

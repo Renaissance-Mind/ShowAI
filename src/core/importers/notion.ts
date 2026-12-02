@@ -2,6 +2,16 @@ import { LOCAL_FILE_TYPES } from "../../document/local-files.mjs";
 import { normalizeDate } from "../../components/blocks/database-contract.mjs";
 import { parseDelimited } from "../dataset-sources";
 import { CoreError } from "../model";
+import { translator } from "../../i18n";
+import importMessages from "../../i18n/messages/imports";
+import {
+  isPageIdColumn,
+  matchNotionRows,
+  notionName as parseName,
+  rowPropertiesAgree,
+  splitRowProperties,
+  type NotionRowPage,
+} from "./notion-rows";
 import {
   NOTION_BLOCKS,
   NOTION_INFERENCE,
@@ -18,8 +28,7 @@ import {
   type Importer,
 } from "./types";
 
-
-const NOTION_ID = /^(.*?)\s*([0-9a-f]{32})$/i;
+const t = translator(importMessages);
 const MAX_TEXT_BLOCK = 400_000;
 const INLINE_IMAGE_BYTES = 256 * 1024;
 const MAX_ROWS = 5000;
@@ -48,13 +57,6 @@ function join(base: string, relative: string): string | undefined {
   }
   return parts.join("/");
 }
-function parseName(name: string): { title: string; id?: string } {
-  const match = NOTION_ID.exec(name);
-  return match && match[1]
-    ? { title: match[1].trim(), id: match[2].toLowerCase() }
-    : { title: name.trim() };
-}
-
 interface PageNode {
   type: "page";
   base: string;
@@ -342,7 +344,6 @@ export function notionBlocks(
   return blocks;
 }
 
-
 const MONTHS = [
   "january",
   "february",
@@ -438,18 +439,17 @@ interface DatabaseResult {
     columns: Record<string, unknown>[];
     rows: Record<string, unknown>[];
   };
-  headers: string[];
   rowIds: Map<string, string>;
   relations: PendingRelation[];
 }
 
-function databaseValue(
+async function databaseValue(
   node: DatabaseNode,
   text: string,
-  rowPages: PageNode[],
-  rowTitles: Map<string, string>,
+  rowFiles: PageNode[],
+  pageContents: Map<string, { title: string; body: string }>,
   context: PageContext,
-): DatabaseResult {
+): Promise<DatabaseResult> {
   const table = parseDelimited(text, ",").filter((row) =>
     row.some((cell) => cell.trim()),
   );
@@ -480,7 +480,11 @@ function databaseValue(
   properties.slice(0, available).forEach((name, offset) => {
     const at = offset + 1;
     const values = kept.map((record) => record[at] ?? "");
-    const property = inferProperty(values, kept.length);
+    const property =
+      isPageIdColumn(name) &&
+      values.some((value) => /^\d{32}$/.test(value.trim()))
+        ? "text"
+        : inferProperty(values, kept.length);
     const id = `p${at}`;
     const column: Record<string, unknown> = {
       id,
@@ -540,8 +544,7 @@ function databaseValue(
             base: path?.replace(/\.md$/, ""),
             title:
               match[1] ||
-              parseName(basename(decode(match[2]).replace(/\.md$/, "")))
-                .title,
+              parseName(basename(decode(match[2]).replace(/\.md$/, ""))).title,
           };
         });
         row[id] = targets.map((target) => target.title).join(", ");
@@ -561,36 +564,55 @@ function databaseValue(
     titleColumn: "title",
     folder: importRef("folder", node.base),
   });
-  const byTitle = new Map<string, string[]>();
-  for (const page of rowPages) {
-    const title = rowTitles.get(page.base) ?? page.title;
-    byTitle.set(title, [...(byTitle.get(title) ?? []), page.base]);
+  const headerIndex = new Map<string, number | null>();
+  headers.forEach((name, i) => {
+    const key = name.normalize("NFC");
+    headerIndex.set(key, headerIndex.has(key) ? null : i);
+  });
+  const rowPages: (NotionRowPage & { body: string })[] = [];
+  for (const node of rowFiles) {
+    const content = splitTitle(await node.file.text(), node.title);
+    pageContents.set(node.base, content);
+    const { properties, body } = splitRowProperties(content.body, headerIndex);
+    rowPages.push({
+      base: node.base,
+      id: node.id,
+      title: content.title,
+      properties,
+      body,
+    });
   }
-  const matched = new Set<string>();
+  const matched = matchNotionRows(headers, records, rowPages);
+  for (const title of matched.ambiguous)
+    context.warnings.push({
+      source: node.file.path,
+      message: t("unmatchedRowPages", { title }),
+    });
   const rowIds = new Map<string, string>();
   const rows = kept.map((record, index) => {
-    const title = (record[0] ?? "").trim();
-    const row: Record<string, unknown> = { id: `r${index + 1}`, title };
+    const { title, page } = matched.rows[index];
+    const id = `r${index + 1}`;
+    const row: Record<string, unknown> = { id, title };
     for (const fill of fillers) fill(record, row);
-    const page = byTitle.get(title)?.shift();
     if (page) {
-      matched.add(page);
-      rowIds.set(page, row.id as string);
-      row.page = importRef("page", page);
+      if (rowPropertiesAgree(page, record))
+        pageContents.set(page.base, { title: page.title, body: page.body });
+      rowIds.set(page.base, id);
+      row.page = importRef("page", page.base);
     }
     return row;
   });
-  for (const page of rowPages)
-    if (!matched.has(page.base) && rows.length < MAX_ROWS) {
+  for (const page of matched.extraPages)
+    if (rows.length < MAX_ROWS) {
       const id = `r${rows.length + 1}`;
       rowIds.set(page.base, id);
       rows.push({
         id,
-        title: rowTitles.get(page.base) ?? page.title,
+        title: page.title,
         page: importRef("page", page.base),
       });
     }
-  return { value: { columns, rows }, headers, rowIds, relations };
+  return { value: { columns, rows }, rowIds, relations };
 }
 
 function resolveRelations(
@@ -600,7 +622,8 @@ function resolveRelations(
 ) {
   const rowOf = new Map<string, { database: string; id: string }>();
   for (const { base, result } of databases)
-    for (const [page, id] of result.rowIds) rowOf.set(page, { database: base, id });
+    for (const [page, id] of result.rowIds)
+      rowOf.set(page, { database: base, id });
   for (const { base, result } of databases)
     for (const relation of result.relations) {
       const targets = new Set<string>();
@@ -629,29 +652,12 @@ function resolveRelations(
     }
 }
 
-
 function splitTitle(markdown: string, fallback: string) {
   const text = markdown.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
   const match = /^\s*#\s+(.+?)\s*#*\s*(?:\n|$)/.exec(text);
   return match
     ? { title: match[1].trim() || fallback, body: text.slice(match[0].length) }
     : { title: fallback, body: text };
-}
-
-function stripProperties(body: string, headers: string[]): string {
-  const names = new Set(headers.map((name) => name.trim()));
-  const lines = body.split("\n");
-  let index = 0;
-  while (index < lines.length && !lines[index].trim()) index++;
-  const start = index;
-  while (index < lines.length) {
-    const match =
-      /^([^:]{1,200}):\s/.exec(lines[index]) ??
-      /^([^:]{1,200}):$/.exec(lines[index]);
-    if (!match || !names.has(match[1].trim())) break;
-    index++;
-  }
-  return index > start ? lines.slice(index).join("\n") : body;
 }
 
 async function convertNotion(input: ImportInput): Promise<ImportBundle> {
@@ -705,14 +711,7 @@ async function convertNotion(input: ImportInput): Promise<ImportBundle> {
         (page) => dirname(page.base) === base,
       ),
     );
-  const rowHeaders = new Map<string, string[]>();
-  const rowTitles = new Map<string, string>();
-  for (const [, rows] of rowsOf)
-    for (const page of rows)
-      rowTitles.set(
-        page.base,
-        splitTitle(await page.file.text(), page.title).title,
-      );
+  const pageContents = new Map<string, { title: string; body: string }>();
 
   const read: { base: string; result: DatabaseResult }[] = [];
   for (const [base, node] of [...exportIndex.databases].sort(([a], [b]) =>
@@ -725,15 +724,13 @@ async function convertNotion(input: ImportInput): Promise<ImportBundle> {
       used,
     };
     const folder = ensureFolder(base)!;
-    const result = databaseValue(
+    const result = await databaseValue(
       node,
       await node.file.text(),
       rowsOf.get(base) ?? [],
-      rowTitles,
+      pageContents,
       context,
     );
-    for (const page of rowsOf.get(base) ?? [])
-      rowHeaders.set(page.base, result.headers);
     read.push({ base, result });
     bundle.datasets.push({ key: base, name: node.title, value: result.value });
     bundle.pages.push({
@@ -763,16 +760,16 @@ async function convertNotion(input: ImportInput): Promise<ImportBundle> {
       warnings,
       used,
     };
-    const { title, body } = splitTitle(await node.file.text(), node.title);
-    const headers = rowHeaders.get(base);
-    const markdown = headers ? stripProperties(body, headers) : body;
+    const { title, body } =
+      pageContents.get(base) ?? splitTitle(await node.file.text(), node.title);
+    pageContents.delete(base);
     const parent = hasChildren(base) ? ensureFolder(base) : parentOf(base);
     bundle.pages.push({
       key: base,
       title,
       ...(parent ? { parent } : {}),
       source: node.file.path,
-      blocks: notionBlocks(markdown, context),
+      blocks: notionBlocks(body, context),
     });
   }
   for (const file of input.files) {

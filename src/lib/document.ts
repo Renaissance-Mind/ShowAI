@@ -28,6 +28,21 @@ export function plainText(node: JSONContent): string {
     .join(node.type === "doc" ? "\n" : "");
 }
 
+export function markdownList(
+  list: JSONContent,
+  renderItem: (item: JSONContent) => string,
+): string {
+  const value = Number(list.attrs?.start ?? 1);
+  const start = Number.isSafeInteger(value) ? value : 1;
+  return (list.content ?? []).map((item, index) => {
+    const marker = list.type === "orderedList" ? `${start + index}. ` : "- ";
+    const checkbox = list.type === "taskList" ? `[${item.attrs?.checked ? "x" : " "}] ` : "";
+    const indent = " ".repeat(marker.length);
+    const [first, ...rest] = renderItem(item).trimEnd().split("\n");
+    return [marker + checkbox + first, ...rest.map((line) => line && indent + line)].join("\n");
+  }).join("\n");
+}
+
 export function toMarkdown(node: JSONContent, depth = 0): string {
   const children = () =>
     (node.content ?? []).map((child) => toMarkdown(child, depth)).join("");
@@ -75,25 +90,12 @@ export function toMarkdown(node: JSONContent, depth = 0): string {
       );
     case "bulletList":
     case "orderedList":
-    case "taskList":
-      return (
-        (node.content ?? [])
-          .map(
-            (child, i) =>
-              "  ".repeat(depth) +
-              (node.type === "orderedList"
-                ? `${i + 1}. `
-                : node.type === "taskList"
-                  ? `- [${child.attrs?.checked ? "x" : " "}] `
-                  : "- ") +
-              (child.content ?? [])
-                .map((n) => toMarkdown(n, depth + 1))
-                .join("")
-                .trim() +
-              "\n",
-          )
-          .join("") + "\n"
+    case "taskList": {
+      const list = markdownList(node, (item) =>
+        (item.content ?? []).map((child) => toMarkdown(child)).join(""),
       );
+      return list.split("\n").map((line) => line && "  ".repeat(depth) + line).join("\n") + "\n\n";
+    }
     case "drawing":
       return typeof node.attrs?.label === "string"
         ? node.attrs.label + "\n\n"

@@ -9,9 +9,12 @@ import { CoreError } from "../core/model";
 import { mcpFailure } from "./presentation-tools";
 import { actionRegistry, installToolCompatibility } from "./mcp-compat";
 
-export function strictToolInputs<T extends McpServer>(server: T): T {
+export function strictToolInputs<T extends McpServer>(
+  server: T,
+  boundProjectId?: string,
+): T {
   const tools = new Map<string, RegisteredTool>();
-  installToolCompatibility(server, tools);
+  installToolCompatibility(server, tools, boundProjectId);
   const register = server.registerTool.bind(server) as (
     ...args: unknown[]
   ) => RegisteredTool;

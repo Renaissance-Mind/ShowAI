@@ -87,7 +87,10 @@ export default function ImportDialog({
         resources: report.created.resources,
       }
     : plan.counts;
-  const notes = report ? report.problems : plan.warnings;
+  const notes = [
+    { label: "warnings", items: (report?.plan ?? plan).warnings },
+    { label: "problems", items: report?.problems ?? [] },
+  ] as const;
   return (
     <Dialog
       title={t("title", { name: plan.source.name })}
@@ -141,23 +144,22 @@ export default function ImportDialog({
             value={progress?.done ?? 0}
           />
         )}
-        {!!notes.length && (
-          <details open={!!report}>
-            <summary>
-              {report
-                ? t("problems", { count: notes.length })
-                : t("warnings", { count: notes.length })}
-            </summary>
-            {notes.map((note, index) => (
-              <p key={index} className="history-import-issue">
-                {"title" in note
-                  ? `${note.title}: ${note.message}`
-                  : note.source
-                    ? `${note.source}: ${note.message}`
-                    : note.message}
-              </p>
-            ))}
-          </details>
+        {notes.map(
+          ({ label, items }) =>
+            !!items.length && (
+              <details key={label} open={!!report}>
+                <summary>{t(label, { count: items.length })}</summary>
+                {items.map((note, index) => (
+                  <p key={index} className="history-import-issue">
+                    {"title" in note
+                      ? `${note.title}: ${note.message}`
+                      : note.source
+                        ? `${note.source}: ${note.message}`
+                        : note.message}
+                  </p>
+                ))}
+              </details>
+            ),
         )}
         {error && (
           <p className="studio-form-error" role="alert">

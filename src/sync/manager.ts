@@ -35,6 +35,7 @@ import {
 import {
   retainSyncConflicts,
   type RetainedConflict,
+  type RetainedPageCopy,
 } from "./conflict-retention";
 import {
   captureProject,
@@ -120,7 +121,7 @@ async function readJson<T>(path: string): Promise<T | undefined> {
 }
 export class SyncManager {
   readonly accounts = new AccountManager(this);
-  private running: Promise<unknown> | undefined;
+  private running: Promise<RetainedPageCopy[]> | undefined;
   private timer?: ReturnType<typeof setTimeout>;
   private started = false;
   private queuedAll = false;
@@ -2183,6 +2184,12 @@ export class SyncManager {
         const localEntry = localHead ? await library.entryAt(localHead) : null;
         return { localHead, localEntry, localExists, actual, checkpoint };
       });
+    const retained: RetainedPageCopy[] = [];
+    const retain = (...args: Parameters<typeof retainSyncConflicts>) => {
+      const result = retainSyncConflicts(...args);
+      retained.push(...result.pageCopies);
+      return result.files;
+    };
     let localFiles = actual;
     this.trace("local-files-read", phaseStarted);
     const unfinishedSave = (await new WorkspaceProtection(library).list()).find(
@@ -2240,7 +2247,7 @@ export class SyncManager {
           : new Map<string, Buffer>();
         const blend = mergeProjectFiles(anchor, saved, actual);
         localFiles = blend.conflicts.length
-          ? retainSyncConflicts({
+          ? retain({
               projectId: project.projectId,
               files: blend.files,
               conflicts: blend.conflicts,
@@ -2256,7 +2263,7 @@ export class SyncManager {
                 deviceId: "unknown",
                 revision: pending.remoteHead,
               },
-            }).files
+            }, "remote")
           : blend.files;
       }
       baseRecord = pending.remoteHead
@@ -2300,7 +2307,7 @@ export class SyncManager {
           ? { files: remoteFiles, conflicts: [] as FileConflict[] }
           : mergeProjectFiles(baseline, localFiles, remoteFiles);
         localFiles = merge.conflicts.length
-          ? retainSyncConflicts({
+          ? retain({
               projectId: project.projectId,
               files: merge.files,
               conflicts: merge.conflicts,
@@ -2316,7 +2323,7 @@ export class SyncManager {
                 deviceId: remoteRecord.snapshot.change.deviceId ?? "unknown",
                 revision: remoteRecord.revision,
               },
-            }).files
+            })
           : merge.files;
       }
     } else if (project.remoteHead || pending?.remoteHead || importBase) {
@@ -2418,6 +2425,7 @@ export class SyncManager {
     });
     await this.refreshBundles(library, project.projectId, false);
     this.trace("synchronize-complete", phaseStarted);
+    return retained;
   }
   async createLocalProject<T extends { id: string }>(
     create: (id: string) => Promise<T>,
@@ -2483,7 +2491,11 @@ export class SyncManager {
         });
       }
   }
-  private async cycle(projectIds: Set<string> | undefined, force: boolean) {
+  private async cycle(
+    projectIds: Set<string> | undefined,
+    force: boolean,
+    retained: RetainedPageCopy[],
+  ) {
     this.metrics.cycles++;
     await this.enrollNewProjects(
       projectIds?.size === 1 ? [...projectIds][0] : undefined,
@@ -2600,7 +2612,8 @@ export class SyncManager {
           this.dirty.delete(project.projectId);
           const before = project.remoteHead;
           this.metrics.scanned++;
-          await this.synchronize(project, connection, remote);
+          const records = await this.synchronize(project, connection, remote);
+          if (records) retained.push(...records);
           const saved = (await this.configuration()).projects.find(
             (item) => item.projectId === project.projectId,
           );
@@ -2654,20 +2667,22 @@ export class SyncManager {
   private dispatch(
     projectIds?: Iterable<string>,
     force = false,
-  ): Promise<unknown> {
+  ): Promise<RetainedPageCopy[]> {
     if (projectIds) for (const id of projectIds) this.queued.add(id);
     else this.queuedAll = true;
     this.forceQueued ||= force;
     if (this.running) return this.running;
     this.running = (async () => {
+      const retained: RetainedPageCopy[] = [];
       while (this.queuedAll || this.queued.size) {
         const selected = this.queuedAll ? undefined : new Set(this.queued);
         const complete = this.forceQueued;
         this.queuedAll = false;
         this.queued.clear();
         this.forceQueued = false;
-        await this.cycle(selected, complete);
+        await this.cycle(selected, complete, retained);
       }
+      return retained;
     })().finally(() => {
       this.running = undefined;
       this.schedule();
@@ -2677,6 +2692,9 @@ export class SyncManager {
   async run(
     projectId?: string,
   ): Promise<Awaited<ReturnType<SyncManager["status"]>>> {
+    return (await this.runWithRetainedPages(projectId)).status;
+  }
+  async runWithRetainedPages(projectId?: string) {
     if (
       projectId &&
       (await this.configuration()).projects.find(
@@ -2684,8 +2702,10 @@ export class SyncManager {
       )?.paused
     )
       throw new CoreError("CONFLICT", t("project.syncPaused"));
-    await this.dispatch(projectId ? [projectId] : undefined, true);
-    return this.status();
+    const retained = await this.dispatch(
+      projectId ? [projectId] : undefined, true,
+    );
+    return { status: await this.status(), retained };
   }
   wake(projectIds?: string[], invalidateAll = false) {
     this.trace("wake");

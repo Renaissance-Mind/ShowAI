@@ -11,7 +11,7 @@ export const GENERATED_CACHE_MAX_AGE_MS = 7 * 86400000;
 export const GENERATED_CACHE_MAX_BYTES = 512 * 1024 * 1024;
 const minimumAgeMs = 3600000;
 export const previewCachePath =
-  /^local\/agent-previews\/[a-f0-9]{64}\/page\.(?:html|inline\.html|online\.html|compact\.html|showai\.json)$/;
+  /^local\/agent-previews\/[a-f0-9]{64}\/page\.(?:(?:inline|online|compact)\.html|(?:selection\.)?(?:html|showai\.json))$/;
 export const generatedCacheRecordPath =
   /^local\/generated-cache\/[a-f0-9]{64}\.json$/;
 const digest = (value: string | Buffer) =>

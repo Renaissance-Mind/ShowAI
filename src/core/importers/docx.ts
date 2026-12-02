@@ -2,6 +2,9 @@ import type { JSONContent } from "@tiptap/core";
 import { CAPACITY } from "../../portable/capacity.mjs";
 import { NOTE_MAX } from "../../document/note-markup.mjs";
 import { CoreError } from "../model";
+import { translator } from "../../i18n";
+import importMessages from "../../i18n/messages/imports";
+import { officeMath } from "./docx-math";
 import { bufferAccess, readZipEntry, zipEntries, type ZipEntry } from "./zip";
 import {
   child,
@@ -18,8 +21,8 @@ import type {
   Importer,
 } from "./types";
 
-
 const NODES_PER_BLOCK = 8000;
+const t = translator(importMessages);
 const IMAGE_TYPES: Record<string, string> = {
   png: "image/png",
   jpg: "image/jpeg",
@@ -39,19 +42,105 @@ interface Context {
   codeStyles: Set<string>;
   titleStyles: Set<string>;
   numbering: Map<string, Map<number, "bullet" | "ordered">>;
-  footnotes: Map<string, string>;
-  notes: { marker: string; text: string }[];
+  footnotes: Map<string, { text: string; blocks?: JSONContent[] }>;
+  notes: { text: string; blocks?: JSONContent[] }[];
   warnings: ImportWarning[];
   source: string;
+  part: string;
+  handledEquations: WeakSet<XmlElement>;
   imageBytes: number;
-  counts: { comments: number; skippedImages: number; textBoxes: number };
+  counts: {
+    comments: number;
+    skippedImages: number;
+    textBoxes: number;
+    equations: number;
+  };
 }
 
 const on = (element: XmlElement | undefined) =>
   !!element && !["0", "false", "none"].includes(element.attrs["w:val"] ?? "");
 
+const wordPrefixes = new Map([
+  ["http://schemas.openxmlformats.org/officeDocument/2006/math", "m"],
+  ["http://purl.oclc.org/ooxml/officeDocument/math", "m"],
+  ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "w"],
+  ["http://purl.oclc.org/ooxml/wordprocessingml/main", "w"],
+]);
+const equationName = (name: string) =>
+  name === "m:oMath" || name === "m:oMathPara";
+
 function decodeXml(bytes: Uint8Array) {
-  return parseXml(new TextDecoder("utf-8").decode(bytes));
+  return parseXml(new TextDecoder("utf-8").decode(bytes), {
+    prefixes: wordPrefixes,
+    capture: equationName,
+  });
+}
+
+type Equation = XmlElement & { sourceXml: string };
+const isEquation = (node: XmlElement): node is Equation =>
+  node.sourceXml !== undefined;
+
+function equationsIn(node: XmlElement): Equation[] {
+  if (isEquation(node)) return [node];
+  if (node.name === "w:del" || node.name === "w:moveFrom") return [];
+  return elements(node).flatMap(equationsIn);
+}
+
+function equationNodes(
+  node: Equation,
+  context: Context,
+  display: boolean,
+  unsupportedLocation?: string,
+): JSONContent[] {
+  if (context.handledEquations.has(node)) return [];
+  context.handledEquations.add(node);
+  if (node.name === "m:oMathPara" && !unsupportedLocation) {
+    const items = elements(node).filter(
+      (part) => part.name !== "m:oMathParaPr",
+    );
+    if (
+      items.length &&
+      items.every(
+        (part): part is Equation => isEquation(part) && part.name === "m:oMath",
+      )
+    )
+      return items.flatMap((part) => equationNodes(part, context, true));
+  }
+  const number = ++context.counts.equations;
+  const result = unsupportedLocation
+    ? { unsupported: unsupportedLocation }
+    : officeMath(node, display);
+  if (result.latex !== undefined)
+    return [
+      {
+        type: display ? "mathBlock" : "mathInline",
+        attrs: { latex: result.latex },
+      },
+    ];
+  context.warnings.push({
+    source: `${context.source}/${context.part}`,
+    message: t("wordEquationXml", { number, element: result.unsupported }),
+  });
+  const text = node.sourceXml;
+  return [
+    display
+      ? {
+          type: "codeBlock",
+          attrs: { language: "xml" },
+          content: [{ type: "text", text }],
+        }
+      : { type: "text", text, marks: [{ type: "code" }] },
+  ];
+}
+
+function misplacedEquations(
+  parent: XmlElement,
+  context: Context,
+  display: boolean,
+) {
+  return equationsIn(parent).flatMap((node) =>
+    equationNodes(node, context, display, parent.name),
+  );
 }
 
 function marksOf(run: XmlElement, context: Context, link?: string): Mark[] {
@@ -139,11 +228,19 @@ async function inline(
   link?: string,
 ): Promise<void> {
   for (const node of elements(parent)) {
+    if (isEquation(node)) {
+      out.push(...equationNodes(node, context, node.name === "m:oMathPara"));
+      continue;
+    }
     switch (node.name) {
       case "w:r": {
         const marks = marksOf(node, context, link);
         for (const part of elements(node)) {
-          if (part.name === "w:t" || part.name === "w:delText") {
+          if (isEquation(part)) {
+            out.push(
+              ...equationNodes(part, context, part.name === "m:oMathPara"),
+            );
+          } else if (part.name === "w:t" || part.name === "w:delText") {
             if (part.name === "w:delText") continue;
             const text = textOf(part);
             if (text)
@@ -168,24 +265,32 @@ async function inline(
             for (const box of boxes) {
               context.counts.textBoxes++;
               for (const paragraph of descendants(box, "w:p")) {
-                const text = textOf(paragraph).trim();
-                if (text)
-                  out.push({ type: "hardBreak" }, { type: "text", text });
+                if (equationsIn(paragraph).length) {
+                  out.push({ type: "hardBreak" });
+                  await inline(paragraph, context, out, images, link);
+                } else {
+                  const text = textOf(paragraph).trim();
+                  if (text)
+                    out.push({ type: "hardBreak" }, { type: "text", text });
+                }
               }
             }
             if (!boxes.length) {
               const image = await imageNode(part, context);
               if (image) images.push(image);
             }
+            out.push(...misplacedEquations(part, context, false));
           } else if (
             part.name === "w:footnoteReference" ||
             part.name === "w:endnoteReference"
           ) {
             const kind = part.name === "w:footnoteReference" ? "f" : "e";
-            const text =
-              context.footnotes.get(`${kind}${part.attrs["w:id"]}`) ?? "";
+            const note = context.footnotes.get(
+              `${kind}${part.attrs["w:id"]}`,
+            ) ?? { text: "" };
+            const { text } = note;
             const marker = `[${context.notes.length + 1}]`;
-            context.notes.push({ marker, text });
+            context.notes.push(note);
             out.push({
               type: "text",
               text: marker,
@@ -195,6 +300,7 @@ async function inline(
             });
           } else if (part.name === "w:commentReference")
             context.counts.comments++;
+          else out.push(...misplacedEquations(part, context, false));
         }
         break;
       }
@@ -235,6 +341,7 @@ async function inline(
         );
         break;
       default:
+        out.push(...misplacedEquations(node, context, false));
         break;
     }
   }
@@ -247,6 +354,7 @@ interface Paragraph {
   list?: { level: number; type: "bullet" | "ordered" };
   content: JSONContent[];
   images: JSONContent[];
+  hasEquation: boolean;
 }
 
 async function paragraph(
@@ -271,6 +379,7 @@ async function paragraph(
       : undefined;
   const content: JSONContent[] = [];
   const images: JSONContent[] = [];
+  const previous = context.counts.equations;
   await inline(element, context, content, images);
   return {
     kind: "paragraph",
@@ -279,7 +388,29 @@ async function paragraph(
     ...(list ? { list } : {}),
     content,
     images,
+    hasEquation: context.counts.equations !== previous,
   };
+}
+
+function paragraphBlocks(item: Paragraph): JSONContent[] {
+  const blocks: JSONContent[] = [];
+  let line: JSONContent[] = [];
+  const flush = () => {
+    blocks.push(
+      item.heading
+        ? { type: "heading", attrs: { level: item.heading }, content: line }
+        : { type: "paragraph", content: line },
+    );
+    line = [];
+  };
+  for (const node of item.content) {
+    if (node.type === "mathBlock" || node.type === "codeBlock") {
+      if (line.length) flush();
+      blocks.push(node);
+    } else line.push(node);
+  }
+  if (line.length || (!blocks.length && !item.images.length)) flush();
+  return [...blocks, ...item.images];
 }
 
 async function table(
@@ -310,20 +441,30 @@ async function table(
       for (const part of elements(cell)) {
         if (part.name === "w:p") {
           const item = await paragraph(part, context);
-          content.push(
-            { type: "paragraph", content: item.content },
-            ...item.images,
-          );
+          if (item.hasEquation)
+            content.push(...paragraphBlocks({ ...item, heading: undefined }));
+          else
+            content.push(
+              { type: "paragraph", content: item.content },
+              ...item.images,
+            );
+        } else if (isEquation(part)) {
+          content.push(...equationNodes(part, context, true));
         } else if (part.name === "w:tbl") {
           context.warnings.push({
             source: context.source,
             message: "A table inside a table cell was kept as its text.",
           });
-          content.push({
-            type: "paragraph",
-            content: [{ type: "text", text: textOf(part) }],
-          });
-        }
+          if (equationsIn(part).length) {
+            for (const p of descendants(part, "w:p"))
+              content.push(...paragraphBlocks(await paragraph(p, context)));
+          } else {
+            content.push({
+              type: "paragraph",
+              content: [{ type: "text", text: textOf(part) }],
+            });
+          }
+        } else content.push(...misplacedEquations(part, context, true));
       }
       cells.push({
         column,
@@ -361,17 +502,10 @@ function withLists(items: (Paragraph | JSONContent)[]): JSONContent[] {
       out.push(item);
       continue;
     }
-    const block: JSONContent = item.heading
-      ? {
-          type: "heading",
-          attrs: { level: item.heading },
-          content: item.content,
-        }
-      : { type: "paragraph", content: item.content };
+    const blocks = paragraphBlocks(item);
     if (!item.list) {
       stack = [];
-      if (item.content.length || !item.images.length) out.push(block);
-      out.push(...item.images);
+      out.push(...blocks);
       continue;
     }
     const type = item.list.type === "ordered" ? "orderedList" : "bulletList";
@@ -396,9 +530,10 @@ function withLists(items: (Paragraph | JSONContent)[]): JSONContent[] {
       }
       stack.push(list);
     }
+    if (blocks[0]?.type !== "paragraph") blocks.unshift({ type: "paragraph" });
     stack.at(-1)!.content!.push({
       type: "listItem",
-      content: [block, ...item.images],
+      content: blocks,
     });
   }
   return out;
@@ -442,8 +577,10 @@ async function convertDocx(file: {
     notes: [],
     warnings,
     source: file.path,
+    part: "word/document.xml",
+    handledEquations: new WeakSet(),
     imageBytes: 0,
-    counts: { comments: 0, skippedImages: 0, textBoxes: 0 },
+    counts: { comments: 0, skippedImages: 0, textBoxes: 0, equations: 0 },
   };
   for (const relation of descendants(
     (await xml("word/_rels/document.xml.rels")) ?? parseXml("<r/>"),
@@ -494,14 +631,24 @@ async function convertDocx(file: {
         !["separator", "continuationSeparator"].includes(
           note.attrs["w:type"] ?? "",
         )
-      )
-        context.footnotes.set(
-          `${prefix}${note.attrs["w:id"]}`,
-          descendants(note, "w:p")
-            .map((p) => textOf(p).trim())
-            .filter(Boolean)
-            .join(" "),
-        );
+      ) {
+        const paragraphs = descendants(note, "w:p");
+        const text = paragraphs
+          .map((p) => textOf(p).trim())
+          .filter(Boolean)
+          .join(" ");
+        const blocks: JSONContent[] = [];
+        if (equationsIn(note).length) {
+          const noteContext = { ...context, part };
+          for (const p of paragraphs)
+            blocks.push(...paragraphBlocks(await paragraph(p, noteContext)));
+          blocks.push(...misplacedEquations(note, noteContext, true));
+        }
+        context.footnotes.set(`${prefix}${note.attrs["w:id"]}`, {
+          text,
+          blocks: blocks.length ? blocks : undefined,
+        });
+      }
   }
   const core = await xml("docProps/core.xml");
   let title = core
@@ -513,18 +660,22 @@ async function convertDocx(file: {
   const visit = async (parent: XmlElement) => {
     for (const element of elements(parent)) {
       if (element.name === "w:p") items.push(await paragraph(element, context));
-      else if (element.name === "w:tbl")
+      else if (element.name === "w:tbl") {
         items.push(await table(element, context));
-      else if (element.name === "w:sdt")
+        items.push(...misplacedEquations(element, context, true));
+      } else if (element.name === "w:sdt")
         await visit(child(element, "w:sdtContent") ?? element);
       else if (element.name === "w:customXml" || element.name === "w:ins")
         await visit(element);
+      else if (isEquation(element))
+        items.push(...equationNodes(element, context, true));
+      else items.push(...misplacedEquations(element, context, true));
     }
   };
   if (body) await visit(body);
   const plain = (item: Paragraph) =>
     item.content
-      .map((node) => node.text ?? "")
+      .map((node) => node.text ?? node.attrs?.latex ?? "")
       .join("")
       .trim();
   const titled = items.findIndex((item) => isParagraph(item) && item.title);
@@ -536,7 +687,7 @@ async function convertDocx(file: {
     const item = items[drop] as Paragraph;
     if (!title || plain(item) === title) {
       title ||= plain(item);
-      if (!item.images.length) items.splice(drop, 1);
+      if (!item.images.length && !item.hasEquation) items.splice(drop, 1);
     }
   }
   if (!title)
@@ -550,7 +701,7 @@ async function convertDocx(file: {
       attrs: { start: 1 },
       content: context.notes.map((note) => ({
         type: "listItem",
-        content: [
+        content: note.blocks ?? [
           {
             type: "paragraph",
             content: note.text ? [{ type: "text", text: note.text }] : [],
@@ -558,6 +709,31 @@ async function convertDocx(file: {
         ],
       })),
     });
+  }
+  // Headers and footers have no anchored position on a ShowAI page. Keep
+  // equations from the referenced parts with their source, once per part.
+  const marginalParts = new Set<string>();
+  for (const name of ["w:headerReference", "w:footerReference"]) {
+    for (const ref of body ? descendants(body, name) : []) {
+      const rel = context.rels.get(ref.attrs["r:id"]);
+      if (rel && !rel.external)
+        marginalParts.add(
+          rel.target.startsWith("/")
+            ? rel.target.slice(1)
+            : `word/${rel.target}`,
+        );
+    }
+  }
+  for (const part of marginalParts) {
+    const root = await xml(part);
+    const equations = root ? equationsIn(root) : [];
+    if (!equations.length) continue;
+    nodes.push({
+      type: "paragraph",
+      content: [{ type: "text", text: t("wordPartEquations", { part }) }],
+    });
+    for (const equation of equations)
+      nodes.push(...equationNodes(equation, { ...context, part }, true, part));
   }
   const blocks: ImportBlock[] = [];
   let run: JSONContent[] = [];
@@ -608,7 +784,7 @@ export const wordImporter: Importer = {
   id: "word",
   name: "Word",
   description:
-    "Word documents (.docx): headings, formatting, links, lists, tables, images and footnotes; one page per document.",
+    "Word documents (.docx) with headings, formatting, links, lists, tables, images, footnotes and editable equations. Each document becomes one page.",
   extensions: [".docx"],
   folders: false,
   origin: "builtin",

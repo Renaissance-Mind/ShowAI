@@ -50,6 +50,44 @@ afterAll(async () => {
   if (root) await rm(root, { recursive: true, force: true });
 });
 const frame = () => page.frameLocator("iframe");
+
+test.each([
+  { feature: "workbench", approvals: false, scan: false },
+  { feature: "workbench-motion", approvals: false, scan: false },
+  { feature: "remote-connection", approvals: true, scan: false },
+  { feature: "settings", approvals: true, scan: true },
+])("$feature requests only the approval and scan services its fixture provides", async ({ feature, approvals, scan }) => {
+  const review = await context.newPage();
+  const actions = new Set<string>();
+  review.on("request", (request) => {
+    if (new URL(request.url()).pathname === "/api/invoke")
+      actions.add(request.postDataJSON().action);
+  });
+  try {
+    await review.goto(server.url + "?feature=" + feature);
+    const app = review.frameLocator("iframe");
+    await app.locator('html[data-ui-lab-ready="true"]').waitFor();
+    if (feature === "workbench" || feature === "workbench-motion")
+      await app.getByRole("button", { name: "设置", exact: true }).click();
+    await app
+      .locator(".settings-category-sidebar")
+      .getByRole("button", { name: "内置 Agent", exact: true })
+      .click();
+    await app.locator("#agent-mode-title").waitFor();
+    expect(actions.has("remoteMcp:requests")).toBe(approvals);
+    expect(actions.has("agent:scan")).toBe(scan);
+    if (!scan) {
+      expect(actions.has("agent:status")).toBe(true);
+      await app.getByRole("heading", { name: "此工作台未启用本机 Agent 探测" }).waitFor();
+      expect(
+        await app.getByRole("button", { name: "重新探测" }).isDisabled(),
+      ).toBe(true);
+    }
+  } finally {
+    await review.close();
+  }
+}, 45000);
+
 test("the feature selector and its direct link open the interactive workbench motion checks", async () => {
   const review = await context.newPage();
   try {

@@ -199,7 +199,7 @@ try {
   const tabMenu = source.getByRole("menu", { name: "Other page的操作", exact: true });
   await tabMenu.waitFor();
   assert.deepEqual(await tabMenu.getByRole("menuitem").allTextContents(), [
-    "固定标签页", "在新窗口打开", "复制链接", "复制引用", "关闭标签页",
+    "固定标签页", "在右侧分屏", "在下方分屏", "在新窗口打开", "复制链接", "复制引用", "关闭标签页",
   ]);
   const openingOther = application.waitForEvent("window");
   await tabMenu.getByRole("menuitem", { name: "在新窗口打开", exact: true }).click();
@@ -260,7 +260,6 @@ try {
   assert.equal(await title(opened).inputValue(), "Target page");
   assert.equal(new URL(opened.url()).searchParams.has("focus"), false);
   const header = opened.locator(".studio-window-topbar");
-  const addressRow = opened.locator(".studio-address-row");
   const logo = header.getByRole("img", { name: "ShowAI" });
   await logo.waitFor();
   const tab = header.getByRole("tab", { name: /Target page/ });
@@ -276,13 +275,14 @@ try {
   );
   const address = opened.locator(".studio-address");
   const navigation = header.locator(".studio-window-navigation");
-  const toolbar = addressRow.locator(".studio-topbar");
+  const toolbarSelector = ".studio-main .studio-topbar";
+  const toolbar = opened.locator(toolbarSelector);
   const waitForSidebarLayout = (visible) =>
-    opened.waitForFunction((visible) => {
+    opened.waitForFunction(({ visible, toolbarSelector }) => {
       const box = (selector) =>
         document.querySelector(selector).getBoundingClientRect();
       const sidebarWidth = box(".studio-sidebar").width;
-      const bar = box(".studio-address-row > .studio-topbar");
+      const bar = box(toolbarSelector);
       const side = box(".studio-sidebar-shell");
       const main = box(".studio-main");
       return (
@@ -292,9 +292,9 @@ try {
         bar.top === side.top &&
         main.x === (visible ? sidebarWidth : 0)
       );
-    }, visible);
+    }, { visible, toolbarSelector });
   const waitForSlidingAddress = () =>
-    opened.waitForFunction(() => {
+    opened.waitForFunction((toolbarSelector) => {
       const width = document
         .querySelector(".studio-sidebar-shell")
         .getBoundingClientRect().width;
@@ -302,10 +302,10 @@ try {
         .querySelector(".studio-sidebar")
         .getBoundingClientRect().width;
       const addressX = document
-        .querySelector(".studio-address-row")
+        .querySelector(toolbarSelector)
         .getBoundingClientRect().left;
       return width > 1 && width < full - 1 && Math.abs(addressX - width) < 0.5;
-    });
+    }, toolbarSelector);
   assert.deepEqual(
     await navigation
       .getByRole("button")

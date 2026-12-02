@@ -10,7 +10,7 @@ Guides describe the current source. The released app, the plugin and hosted serv
 
 | Guide                                          | Contents                                            |
 | ---------------------------------------------- | --------------------------------------------------- |
-| [Quick start](quick-start.md)                  | Install, connect an agent, first interface, share   |
+| [Quick start](quick-start.md)                  | Install on macOS or Windows, connect an agent, create and share your first interface   |
 | [Use in Claude Code and Codex](codex.md)       | Install the plugin from the app, projects and pages |
 | [Built-in agent](agent-host.md)                | Local/API, Cloud and paired Mac execution           |
 | [Page and Board](page-surface.md)              | Nested containers, drawing, reading and shortcuts   |

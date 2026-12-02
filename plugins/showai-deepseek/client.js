@@ -20,13 +20,14 @@ window.__ModuleLoader__.load({
       "row.page": "页面",
       "row.fragment": "局部",
       "preview.checking": "正在载入预览…",
-      "preview.missing": "这一页没有被宿主缓存，请打开完整 HTML 文件查看。",
+      "preview.missing": "宿主未缓存此预览。",
       "preview.failed": "预览加载失败。",
       "action.reload": "重新载入预览",
       "action.expand": "展开预览",
       "action.collapse": "收起预览",
       "action.open": "在新标签页打开",
-      "action.openFile": "打开完整 HTML",
+      "action.openFile": "打开整页 HTML",
+      "action.openSelection": "打开选区 HTML",
       "action.output": "工具输出",
       "action.hide": "隐藏页面",
       "action.show": "显示页面",
@@ -48,13 +49,14 @@ window.__ModuleLoader__.load({
       "row.page": "Page",
       "row.fragment": "Partial",
       "preview.checking": "Loading preview…",
-      "preview.missing": "The host cached no preview for this page; open the full HTML file instead.",
+      "preview.missing": "The host has no cached preview.",
       "preview.failed": "The preview failed to load.",
       "action.reload": "Reload preview",
       "action.expand": "Expand preview",
       "action.collapse": "Collapse preview",
       "action.open": "Open in a new tab",
-      "action.openFile": "Open the full HTML",
+      "action.openFile": "Open full page HTML",
+      "action.openSelection": "Open selected blocks HTML",
       "action.output": "Tool output",
       "action.hide": "Hide page",
       "action.show": "Show page",
@@ -302,6 +304,24 @@ body[data-ds-dark-theme] .showai-workbench-logo{background-image:url("assets/log
       }
     }
 
+    function presentationFiles(data, selected = false) {
+      const delivery = data?.delivery;
+      const partial = !!(delivery?.selection || data?.display?.blockIds?.length || selected);
+      const inline = delivery?.inline;
+      const selectionPath = partial ? delivery?.selection?.html ?? inline : undefined;
+      const fullPath = delivery?.html ?? (partial ? undefined : inline);
+      return { path: inline ?? (partial ? selectionPath : fullPath), selectionPath, fullPath, partial };
+    }
+
+    function fileButtons(files, openFile, tr) {
+      if (typeof openFile !== "function") return null;
+      return [["action.openSelection", files.selectionPath], ["action.openFile", files.fullPath]]
+        .filter(([, path]) => typeof path === "string")
+        .map(([key, path]) => h("button", {
+          key, type: "button", className: "showai-page-button", onClick: () => openFile(path),
+        }, tr(key)));
+    }
+
     function previewModel(block) {
       const settled = block !== null && typeof block === "object" && "kind" in block;
       const state = !settled
@@ -320,11 +340,7 @@ body[data-ds-dark-theme] .showai-workbench-logo{background-image:url("assets/log
       }
       const data =
         body?.ok === true && body.data !== null && typeof body.data === "object" ? body.data : undefined;
-      const delivery =
-        data?.delivery !== null && typeof data?.delivery === "object" ? data.delivery : undefined;
-      const inlinePath = typeof delivery?.inline === "string" ? delivery.inline : undefined;
-      const htmlPath = typeof delivery?.html === "string" ? delivery.html : undefined;
-      const path = inlinePath ?? htmlPath;
+      const files = presentationFiles(data, requestedSelection(block));
       const errorMessage =
         state === "error"
           ? typeof body?.error?.message === "string"
@@ -334,14 +350,12 @@ body[data-ds-dark-theme] .showai-workbench-logo{background-image:url("assets/log
       return {
         state,
         output,
-        path,
-        fullPath: htmlPath ?? inlinePath,
+        ...files,
         address: savedPage(data),
         savedCards: savedCards(data),
         title: typeof data?.title === "string" ? data.title : undefined,
-        partial: requestedSelection(block),
         inlineAvailable: data?.display?.inlineAvailable === true,
-        hasPage: state === "ok" && path !== undefined,
+        hasPage: state === "ok" && typeof files.path === "string",
         errorMessage,
       };
     }
@@ -567,18 +581,7 @@ body[data-ds-dark-theme] .showai-workbench-logo{background-image:url("assets/log
                   tr("action.open"),
                 )
               : null,
-            model.fullPath !== undefined && typeof openFile === "function"
-              ? h(
-                  "button",
-                  {
-                    type: "button",
-                    className: "showai-page-button",
-                    title: tr("action.openFile"),
-                    onClick: () => openFile(model.fullPath),
-                  },
-                  tr("action.openFile"),
-                )
-              : null,
+            fileButtons(model, openFile, tr),
           ),
         ),
         open && model.hasPage
@@ -631,12 +634,11 @@ body[data-ds-dark-theme] .showai-workbench-logo{background-image:url("assets/log
           if (cards.length) return { cards };
           continue;
         }
-        const delivery = data?.delivery;
-        if (delivery === null || typeof delivery !== "object") continue;
-        if (typeof delivery.inline !== "string" && typeof delivery.html !== "string") continue;
+        const files = presentationFiles(data);
+        if (typeof files.path !== "string") continue;
         return {
           title: typeof data.title === "string" ? data.title : undefined,
-          fullPath: typeof delivery.html === "string" ? delivery.html : delivery.inline,
+          ...files,
           address: savedPage(data),
         };
       }
@@ -752,13 +754,7 @@ body[data-ds-dark-theme] .showai-workbench-logo{background-image:url("assets/log
               { className: "showai-page-button", href: url, target: "_blank", rel: "noopener noreferrer" },
               tr("action.open"),
             ),
-            typeof page.fullPath === "string" && typeof openFile === "function"
-              ? h(
-                  "button",
-                  { type: "button", className: "showai-page-button", onClick: () => openFile(page.fullPath) },
-                  tr("action.openFile"),
-                )
-              : null,
+            fileButtons(page, openFile, tr),
             h(
               "button",
               {

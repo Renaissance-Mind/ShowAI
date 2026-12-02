@@ -30,6 +30,7 @@ export default function WorkspaceSplit({
   primaryAddress,
   secondaryAddress,
   primaryTitle,
+  findBar,
   focusedPane,
   primary,
   secondary,
@@ -44,6 +45,7 @@ export default function WorkspaceSplit({
   primaryAddress: ReactNode;
   secondaryAddress: ReactNode;
   primaryTitle: string;
+  findBar?: ReactNode;
   focusedPane: Pane;
   primary: ReactNode;
   secondary: ReactNode;
@@ -177,6 +179,7 @@ export default function WorkspaceSplit({
           data-focused={shown && focusedPane === "primary" ? "" : undefined}
           onPointerDownCapture={() => onFocusPane("primary")}
         >
+          {(!shown || focusedPane === "primary") && findBar}
           {primary}
         </div>
         {shown && (
@@ -237,6 +240,7 @@ export default function WorkspaceSplit({
               data-focused={focusedPane === "secondary" ? "" : undefined}
               onPointerDownCapture={() => onFocusPane("secondary")}
             >
+              {focusedPane === "secondary" && findBar}
               {secondary}
             </section>
           </>

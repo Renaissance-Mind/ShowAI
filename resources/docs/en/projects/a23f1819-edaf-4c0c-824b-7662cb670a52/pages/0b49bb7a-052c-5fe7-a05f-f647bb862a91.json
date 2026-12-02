@@ -34,7 +34,7 @@
                 "facts": [
                   {
                     "label": "computer",
-                    "value": "Apple Silicon Mac · macOS 13+"
+                    "value": "Apple silicon · macOS 13+ / Windows x64"
                   },
                   {
                     "label": "Agent",
@@ -42,7 +42,7 @@
                   },
                   {
                     "label": "Install",
-                    "value": "DMG, no Node.js needed"
+                    "value": "DMG or Windows installer"
                   }
                 ],
                 "actions": [
@@ -105,7 +105,7 @@
           "content": [
             {
               "type": "text",
-              "text": "The desktop app requires a Mac with Apple silicon and macOS 13 or later. Connect a supported host or configure the built-in agent with a model API key."
+              "text": "The desktop app runs on Windows x64 and on Macs with Apple silicon and macOS 13 or later. Connect a supported host or configure the built-in agent with a model API key."
             }
           ],
           "attrs": {
@@ -207,7 +207,7 @@
                   "content": [
                     {
                       "type": "text",
-                      "text": "On Windows or Linux?",
+                      "text": "On Linux?",
                       "marks": [
                         {
                           "type": "bold"
@@ -272,12 +272,12 @@
               "props": {
                 "steps": [
                   {
-                    "title": "Download DMG",
-                    "body": "Download the DMG from the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest) on GitHub."
+                    "title": "Download the installer",
+                    "body": "Download the macOS DMG or the Windows x64 setup executable from the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest)."
                   },
                   {
-                    "title": "Drag to Applications, then open it",
-                    "body": "Open the DMG, drag **ShowAI** into Applications, then open ShowAI from Applications.",
+                    "title": "Install and open ShowAI",
+                    "body": "On Windows x64, run the file ending in `-x64-setup.exe`. On macOS, open the DMG, drag **ShowAI** into Applications and open it.",
                     "result": "On first launch, ShowAI shows the welcome screen."
                   }
                 ]

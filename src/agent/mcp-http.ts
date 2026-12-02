@@ -36,6 +36,7 @@ import {
   type LocalMcpAuthorization,
 } from "./mcp-auth";
 import { RemoteWorkspaces, type RemoteWorkspaceContext } from "./mcp-workspace";
+import { synchronizedPageResult } from "./mcp-synced-page";
 import {
   organizationWriteTools,
   sidebarOperations,
@@ -49,6 +50,7 @@ import {
 import { inlinePresentation, inlineReader } from "./presentation";
 import { serverBaseUrl } from "../sync/server-url";
 import { FileStore } from "../core/store";
+import { versionedLibrary } from "../core/library-runtime";
 import type { CloudBrowserCheck } from "./cloud-browser-check";
 import { McpCallLog, type McpLogResponse } from "./mcp-call-log";
 
@@ -94,6 +96,7 @@ type StoredArtifact = {
   online?: string;
   compact?: string;
   source: string;
+  selection?: { key: string; html: string; source: string };
   expires: number;
   publicSource: boolean;
 };
@@ -213,6 +216,12 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
       );
     const key = randomBytes(32).toString("base64url"),
       expires = Date.now() + 3600_000;
+    // A shared selection URL must not grant access to its full Page.
+    const selection = value.selection && {
+      key: randomBytes(32).toString("base64url"),
+      html: value.selection.html,
+      source: value.selection.source,
+    };
     artifacts.set(key, {
       ...owner,
       html: value.html,
@@ -220,6 +229,7 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
       online: value.online,
       compact: value.compact,
       source: value.source,
+      selection,
       expires,
       publicSource,
     });
@@ -228,19 +238,27 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
       JSON.stringify(artifacts.get(key)),
       { mode: 0o600 },
     );
+    const previewKey = selection?.key ?? key;
     return {
       artifactId: key,
       html: `${origin}/artifacts/${key}/page.html`,
       ...(value.inline
-        ? { inline: `${origin}/artifacts/${key}/inline.html` }
+        ? { inline: `${origin}/artifacts/${previewKey}/inline.html` }
         : {}),
-      ...(value.online
-        ? { online: `${origin}/artifacts/${key}/online.html` }
-        : {}),
+      ...(value.online ? { online: `${origin}/artifacts/${key}/online.html` } : {}),
       ...(value.compact
-        ? { compact: `${origin}/artifacts/${key}/compact.html` }
+        ? { compact: `${origin}/artifacts/${previewKey}/compact.html` }
         : {}),
       source: `${origin}/artifacts/${key}/page.showai.json`,
+      ...(selection && value.selection
+        ? {
+            selection: {
+              blockIds: value.selection.blockIds,
+              html: `${origin}/artifacts/${previewKey}/selection.html`,
+              source: `${origin}/artifacts/${previewKey}/selection.showai.json`,
+            },
+          }
+        : {}),
       expiresAt: new Date(expires).toISOString(),
     };
   };
@@ -272,6 +290,9 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
       root: context?.root ?? join(state, "public"),
       projectId: context?.projectId ?? "unselected",
       projectAccess: "library",
+      requirePageRevision: options.local
+        ? !!versionedLibrary(options.local.root)
+        : true,
       workspaceProjectIds: context?.projectIds ?? [],
       storeProjectPresentation: (value) => storeForClient(value, false),
       sourceContext: {
@@ -326,8 +347,7 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
             : {}),
           ...(name === "page_save"
             ? {
-                description:
-                  "Save a page with its read baseHash/baseRevision. Custom components must already be saved in this project; compiled component and external publication imports are unavailable.",
+                description: `${tool.description} Custom components must already be saved in this project; compiled component and external publication imports are unavailable.`,
               }
             : {}),
           paramsSchema,
@@ -892,10 +912,13 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
           : await authorization.fetch(request);
       if (auth) return auth;
       const asset = target.pathname.match(
-        /^\/artifacts\/([A-Za-z0-9_-]{43})\/(page\.html|inline\.html|online\.html|compact\.html|page\.showai\.json)$/,
+        /^\/artifacts\/([A-Za-z0-9_-]{43})\/(page\.html|inline\.html|online\.html|compact\.html|page\.showai\.json|selection\.html|selection\.showai\.json)$/,
       );
       if (asset && ["GET", "HEAD"].includes(request.method)) {
-        const value = artifacts.get(asset[1]);
+        const full = artifacts.get(asset[1]);
+        const value =
+          full ??
+          [...artifacts.values()].find((entry) => entry.selection?.key === asset[1]);
         if (device) {
           const grant = authorization.deviceGrant(peer!.binding);
           if (
@@ -913,21 +936,26 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
             { error: "Preview expired. Render the page again." },
             404,
           );
-        const content =
-          asset[2] === "page.html"
-            ? value.html
-            : asset[2] === "inline.html"
-              ? value.inline
-              : asset[2] === "online.html"
-                ? value.online
-                : asset[2] === "compact.html"
-                  ? value.compact
-                  : value.source;
+        const files: Record<string, string | undefined> = {
+          "inline.html": value.inline,
+          "compact.html": value.compact,
+          ...(full
+            ? {
+                "page.html": full.html,
+                "online.html": full.online,
+                "page.showai.json": full.source,
+              }
+            : {
+                "selection.html": value.selection?.html,
+                "selection.showai.json": value.selection?.source,
+              }),
+        };
+        const content = files[asset[2]];
         if (!content)
           return json(
             {
               error:
-                "Inline preview unavailable. Use the complete HTML or select fewer blocks.",
+                "This file is unavailable at this presentation URL.",
             },
             404,
           );
@@ -1243,7 +1271,7 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
                               : []),
                           ]
                         : [],
-                      afterSynchronization: async (response, context) => {
+                      afterSynchronization: async (response, context, retained) => {
                         const result = await response.json();
                         const data = result.result?.structuredContent?.data;
                         if (result.result && !result.result.isError && data) {
@@ -1264,7 +1292,10 @@ export async function createMcpHttpApp(options: McpHttpOptions) {
                             if (record.hash === current.hash)
                               record.revision = current.revision;
                           };
-                          if (data.document) await refresh(data, project);
+                          if (name === "page_apply" || name === "page_save")
+                            result.result.structuredContent.data =
+                              await synchronizedPageResult(context, project, data, retained);
+                          else if (data.document) await refresh(data, project);
                           if (data.page)
                             await refresh(
                               data.page,

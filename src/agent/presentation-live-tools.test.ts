@@ -39,7 +39,7 @@ async function connect(transport: "stdio" | "http" = "stdio") {
 
 it("keeps cached reader resource addresses readable alongside the new templates", async () => {
   const client = await connect();
-  for (const uri of ["ui://showai/reader-v3.html", "ui://showai/reader-v4.html", "ui://showai/component-v1.html", "ui://showai/component-v2.html"]) {
+  for (const uri of ["ui://showai/reader-v3.html", "ui://showai/reader-v4.html", "ui://showai/reader-v5.html", "ui://showai/component-v1.html", "ui://showai/component-v2.html"]) {
     const result = await client.readResource({ uri });
     expect(result.contents[0].uri).toBe(uri);
     expect((result.contents[0] as { text: string }).text).toContain("ui/notifications/tool-result");

@@ -710,11 +710,15 @@ export class AgentService extends CatalogService {
     await new ReadBaselines(this.store.root).remember(project, record);
     return readBoard(this.store, project, pageId, options);
   }
-  readPage(projectId: string, pageId: string): Promise<StructuredRead>;
   readPage(
     projectId: string,
     pageId: string,
-    options: PageReadOptions,
+    options: PageReadOptions & { detail: "full"; view?: "structured"; format?: "json" },
+  ): Promise<StructuredRead>;
+  readPage(
+    projectId: string,
+    pageId: string,
+    options?: PageReadOptions,
   ): Promise<PageReadResult>;
   async readPage(
     projectId: string,
@@ -723,16 +727,15 @@ export class AgentService extends CatalogService {
   ) {
     const project = this.requireProject(projectId);
     const record = await this.store.readPage(project, pageId);
-    await new ReadBaselines(this.store.root).remember(project, record);
     const { references, ...view } = options;
-    const result = await readPageView(this.store, project, pageId, view);
-    if (!references) return result;
-    return {
-      ...result,
-      references: await this.pageReferences(project, pageId, {
+    const result = await readPageView(this.store, project, pageId, view, record);
+    if (references)
+      result.references = await this.pageReferences(project, pageId, {
         direction: references,
-      }),
-    };
+      });
+    if (!view.snapshotId)
+      await new ReadBaselines(this.store.root).remember(project, record);
+    return result;
   }
   pageReferences(
     projectId: string,
@@ -771,9 +774,15 @@ export class AgentService extends CatalogService {
     );
     this.datasets.assertBoundBlocks(document);
     if (
-      current.hash !== baseHash ||
-      (baseRevision && current.revision !== baseRevision)
-    ) {
+      current.hash === baseHash &&
+      baseRevision &&
+      current.revision !== baseRevision
+    )
+      throw new CoreError("CONFLICT", "The page has a newer revision.", {
+        currentHash: current.hash,
+        currentRevision: current.revision,
+      });
+    if (current.hash !== baseHash) {
       const preserved = await preserveRemoteSave(
         this.store.root,
         project,

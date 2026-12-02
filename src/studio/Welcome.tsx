@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import type { DesktopInfo } from "../host/protocol";
-import type { SampleState } from "../core/onboarding";
+import type { PageSummary } from "../core/model";
+import PageIcon from "../components/PageIcon";
 import { useTranslator } from "../i18n/react";
 import messages from "../i18n/messages/onboarding";
 import pluginMessages from "../i18n/messages/pluginInstall";
@@ -22,13 +23,15 @@ import {
 import { workbenchCapabilities } from "./capabilities";
 import {
   dshInstallIssue,
+  externalHostAvailability,
   pluginActionBlocked,
   pluginActionLabel,
   pluginUpToDate,
   pluginHostNames,
   pluginHostState,
-  usePluginHosts,
+  type PluginHosts,
 } from "./usePluginHosts";
+import LocalPluginSetups from "./LocalPluginSetups";
 import {
   AGENT_HOSTS_GUIDE,
   agentReadiness,
@@ -36,16 +39,16 @@ import {
   useAgentStatus,
   useExecutionLabel,
 } from "./AgentReadiness";
-import { SAMPLE_ICONS, SAMPLE_KEYS, type SampleKey } from "./sample-project";
+import type { SampleKey } from "./sample-project";
 import "./agent-settings.css";
 import "./onboarding.css";
 
 const PROMPTS = ["mortgage", "foldable", "attention"] as const;
-const DETECTION_TIMEOUT = 20000;
 
 export default function Welcome({
   info,
-  samples,
+  plugins,
+  sampleCards,
   preparing,
   onOpenSample,
   onOpenAgentSettings,
@@ -54,11 +57,11 @@ export default function Welcome({
   onStartPrompt,
 }: {
   info: DesktopInfo | null;
-  samples: SampleState | null;
+  plugins: PluginHosts;
+  sampleCards: { key: SampleKey; page: PageSummary }[];
   preparing: boolean;
   onOpenSample: (
-    projectId: string,
-    pageId: string,
+    page: PageSummary,
     event: MouseEvent<HTMLButtonElement>,
   ) => void;
   onOpenAgentSettings: () => void;
@@ -70,16 +73,7 @@ export default function Welcome({
   const tp = useTranslator(pluginMessages);
   const desktopPlugins =
     !!info && workbenchCapabilities(info.platform).localPlugins;
-  const plugins = usePluginHosts(desktopPlugins ? info.home : null);
   const installIssue = dshInstallIssue(plugins.receipt?.dsh);
-  const [detectionOverdue, setDetectionOverdue] = useState(false);
-  useEffect(() => {
-    setDetectionOverdue(false);
-    if (!desktopPlugins || plugins.scanned) return;
-    const timer = setTimeout(() => setDetectionOverdue(true), DETECTION_TIMEOUT);
-    return () => clearTimeout(timer);
-  }, [desktopPlugins, plugins.scanned]);
-  const detecting = desktopPlugins && !plugins.scanned && !detectionOverdue;
   const agent = useAgentStatus(!!info, null);
   const executionLabel = useExecutionLabel(agent.status);
   const readiness = agent.status ? agentReadiness(agent.status) : null;
@@ -108,17 +102,11 @@ export default function Welcome({
       (host.host !== "deepseek" && host.host !== "antigravity") ||
       !!host.executable,
   );
-  const externalHost =
-    desktopPlugins && plugins.hosts.some((host) => !!host.executable);
-  const noHost =
-    desktopPlugins &&
-    ((plugins.scanned && !plugins.error) || detectionOverdue) &&
-    !externalHost;
+  const availability = desktopPlugins ? externalHostAvailability(plugins) : null;
   const promptMode: "builtin" | "copy" | "copyOnly" | null =
-    detecting
-      ? null
-      : externalHost
-        ? "copy"
+    availability === "found" ? "copy"
+      : availability === "checking" || availability === "unavailable"
+        ? null
         : onStartPrompt && readiness?.kind === "ready"
           ? "builtin"
           : "copyOnly";
@@ -134,10 +122,6 @@ export default function Welcome({
       setStarting(null);
     }
   };
-  const sampleCards =
-    samples?.state === "seeded"
-      ? SAMPLE_KEYS.filter((key) => samples.pages[key])
-      : [];
   return (
     <div className="studio-welcome" aria-label={t("welcome.label")}>
       <header className="studio-welcome-intro">
@@ -152,7 +136,7 @@ export default function Welcome({
       >
         <h3 id="welcome-connect">{t("connect.title")}</h3>
         <ul className="studio-welcome-hosts">
-          {detecting && (
+          {availability === "checking" && (
             <li className="studio-welcome-host" role="status">
               <Loader2 size={14} className="studio-spin" aria-hidden="true" />
               <span className="studio-welcome-host-state">
@@ -209,6 +193,9 @@ export default function Welcome({
               </li>
             );
           })}
+          {desktopPlugins && (
+            <LocalPluginSetups key={info.home} plugins={plugins} welcome />
+          )}
           <li
             className="studio-welcome-host"
             data-host="builtin"
@@ -247,7 +234,7 @@ export default function Welcome({
             </button>
           </li>
         </ul>
-        {noHost && (
+        {availability === "missing" && (
           <div className="studio-welcome-fallback">
             <p>{t("connect.noHost")}</p>
             <a
@@ -284,6 +271,12 @@ export default function Welcome({
           </div>
         )}
         <PluginError message={plugins.error} details={plugins.errorDetails} />
+        <PluginError message={plugins.localError} />
+        {(plugins.error || plugins.localError) && (
+          <button type="button" className="settings-button" onClick={onOpenPluginSettings}>
+            {t("connect.settings")}
+          </button>
+        )}
       </section>
 
       <section
@@ -356,19 +349,16 @@ export default function Welcome({
             </p>
           ) : (
             <div className="studio-welcome-samples">
-              {sampleCards.map((key: SampleKey) => (
+              {sampleCards.map(({ key, page }) => (
                 <button
                   type="button"
                   key={key}
                   className="studio-welcome-sample"
                   data-sample={key}
-                  onClick={(event) =>
-                    samples?.state === "seeded" &&
-                    onOpenSample(samples.projectId, samples.pages[key], event)
-                  }
+                  onClick={(event) => onOpenSample(page, event)}
                 >
-                  <span aria-hidden="true">{SAMPLE_ICONS[key]}</span>
-                  <strong>{t(`samples.${key}`)}</strong>
+                  <PageIcon value={page.icon} size={20} />
+                  <strong>{page.title}</strong>
                 </button>
               ))}
             </div>

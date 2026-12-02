@@ -5,6 +5,12 @@ export const TOOL_CHANGES: {
   now: string;
 }[] = [
   {
+    date: "2026-12-01",
+    version: "unreleased",
+    before: "page_apply and page_save advertised baseRevision as optional on versioned libraries.",
+    now: "Versioned MCP writes require baseHash and baseRevision. A local stdio connection can complete an older call from its own unambiguous page_read for that Page and hash. File libraries accept hash-only writes. Hosted HTTP write receipts identify the synchronized Page and any conflict variants.",
+  },
+  {
     date: "2026-11-22",
     version: "0.12.0",
     before: "Conversation previews required component kinds or source packages.",

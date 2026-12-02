@@ -25,6 +25,6 @@
 
 按宿主实际能力选择展示方式，适配表与 delivery.inline / compact / online / html 的区别以 [宿主显示](host-display.md) 为准。
 
-page_present 的 blockIds只限制 inline预览，完整 HTML/source保留整个页面。page_export是明确文件导出的低层工具，其选区源码本身可以是局部；不得拿它覆盖整页。显示成功、保存成功与同步成功分别核实。
+给 `page_present` 传入 `blockIds` 后，聊天预览和 `delivery.selection.html`、`delivery.selection.source` 包含所选块。只分享选区时使用这两个文件。`delivery.html` 和 `delivery.source` 始终包含整页。page_export是明确文件导出的低层工具，其选区源码本身可以是局部；不得拿它覆盖整页。显示成功、保存成功与同步成功分别核实。
 
 托管远程项目操作执行授权副本的拉取、操作和推送。桌面远程连接直接保存本机 Page，检查 isError、ok 与 persistence.storage；保存成功不等于另行配置的云同步成功。托管连接检查 isError、ok 及 synchronization.state；本机已保存而远端同步失败时，保留内容并报告失败。HTTP交付链接有有效期，本机交付路径由宿主/运行时分配。输出目录不是正式内容的归属证据。

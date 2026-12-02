@@ -99,4 +99,4 @@ inline 优先携带压缩后的本地阅读器；超出预算时才切换到在�
 
 用户未指定范围时先展示完整页面；明确要求局部时按真实 blockIds 选择。完整预览超限时用 page_read 的 `detail:"outline"` 取得节点 ID，再选择独立可理解的区域。初始视口高度有限与只导出部分节点是两回事。
 
-page_present 的 blockIds 只影响 inline 预览，完整 HTML/source 保留全页。page_export 的 blockIds 会使导出文件及同名 source 本身成为局部投影，不能用它覆盖完整源 Page。组件内部章节不一定是独立页面节点，选择前核实。
+使用 `page_present` 展示已保存页面。传入 `blockIds` 后，聊天预览和 `delivery.selection.html`、`delivery.selection.source` 包含所选块。只分享选区时使用这两个文件。`delivery.html` 和 `delivery.source` 始终包含整页。若旧运行时没有 `delivery.selection`，用 `page_export` 传相同的 `blockIds` 和 `format:"html"`。本机传入输出路径 `out`，HTTP 连接直接返回下载链接。page_export 的 blockIds 会使导出文件及同名 source 本身成为局部投影，不能用它覆盖完整源 Page。组件内部章节不一定是独立页面节点，选择前核实。

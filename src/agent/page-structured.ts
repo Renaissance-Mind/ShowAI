@@ -1,3 +1,4 @@
+import { markdownList } from "../lib/document";
 import { richTextDocument } from "../document/rich-text.mjs";
 import type { JSONContent } from "@tiptap/core";
 import type { ShowDocument } from "../types";
@@ -14,6 +15,7 @@ function text(node: JSONContent): string {
 }
 
 function markdownText(node: JSONContent): string {
+  if (node.type === "hardBreak") return "  \n";
   if (node.type === "mathInline") return `$${node.attrs?.latex ?? ""}$`;
   if (node.type === "inlineWidget")
     return `@[${node.attrs?.kind ?? ""}]${JSON.stringify(node.attrs?.data ?? {})}`;
@@ -33,10 +35,10 @@ function markdownText(node: JSONContent): string {
   return value;
 }
 
-export function structuredContent(document: ShowDocument) {
+export function structuredContent(document: ShowDocument, { markdown = true } = {}) {
   const outline: OutlineItem[] = [];
-  const lines = [`# ${document.title}`, ""];
-  function visit(node: JSONContent, depth: number) {
+  const lines = markdown ? [`# ${document.title}`, ""] : undefined;
+  function visit(node: JSONContent, depth: number, output: string[] | undefined) {
     const attrs = node.attrs ?? {};
     if (node.type === "text") return;
     const kind = node.type === "widget" ? String(attrs.kind ?? "") : undefined;
@@ -65,13 +67,13 @@ export function structuredContent(document: ShowDocument) {
     if (node.type === "widget") {
       if (attrs.kind === "text") {
         if (typeof attrs.data?.content === "string")
-          lines.push(attrs.data.content, "");
+          output?.push(attrs.data.content, "");
         else
           for (const child of richTextDocument(attrs.data ?? {}).content ?? [])
-            visit(child, depth + 1);
+            visit(child, depth + 1, output);
         return;
       }
-      lines.push(
+      output?.push(
         `### ${title || "组件"} [${attrs.id ?? ""}]`,
         "",
         "```json",
@@ -97,7 +99,7 @@ export function structuredContent(document: ShowDocument) {
           attrs.tool === "arrow"
             ? `${attrs.bindings?.start?.targetId ?? "?"} → ${attrs.bindings?.end?.targetId ?? "?"}: `
             : "";
-        lines.push(
+        output?.push(
           `- ${link}${attrs.label.replaceAll("\n", " / ")} [${attrs.id ?? ""}]`,
           "",
         );
@@ -105,14 +107,14 @@ export function structuredContent(document: ShowDocument) {
       return;
     }
     if (node.type === "heading") {
-      lines.push(
+      output?.push(
         `${"#".repeat(Math.min(6, Math.max(1, Number(attrs.level ?? 2))))} ${markdownText(node)}`,
         "",
       );
       return;
     }
     if (["paragraph", "codeBlock"].includes(node.type ?? "")) {
-      lines.push(
+      output?.push(
         node.type === "codeBlock"
           ? `\`\`\`${attrs.language ?? ""}\n${text(node)}\n\`\`\``
           : markdownText(node),
@@ -121,24 +123,25 @@ export function structuredContent(document: ShowDocument) {
       return;
     }
     if (node.type === "mathBlock") {
-      lines.push(`$$\n${attrs.latex ?? ""}\n$$`, "");
+      output?.push(`$$\n${attrs.latex ?? ""}\n$$`, "");
       return;
     }
     if (node.type === "image") {
-      lines.push(
+      output?.push(
         `![${attrs.alt ?? "图片"}](${String(attrs.src ?? "").startsWith("data:") ? "embedded-image" : (attrs.src ?? "")})`,
         "",
       );
       return;
     }
     if (node.type === "table") {
+      if (!output) return;
       const rows = (node.content ?? []).map((row) =>
         (row.content ?? []).map((cell) =>
           markdownText(cell).replaceAll("|", "\\|").replaceAll("\n", " "),
         ),
       );
       if (rows.length) {
-        lines.push(
+        output?.push(
           `| ${rows[0].join(" | ")} |`,
           `| ${rows[0].map(() => "---").join(" | ")} |`,
           ...rows.slice(1).map((row) => `| ${row.join(" | ")} |`),
@@ -148,28 +151,30 @@ export function structuredContent(document: ShowDocument) {
       return;
     }
     if ((node.type === "surface" || node.type === "region") && title)
-      lines.push(`${"#".repeat(Math.min(6, depth + 2))} ${title}`, "");
+      output?.push(`${"#".repeat(Math.min(6, depth + 2))} ${title}`, "");
     if (node.type === "toggle")
-      lines.push(`### ${attrs.title ?? "折叠内容"}`, "");
+      output?.push(`### ${attrs.title ?? "折叠内容"}`, "");
     if (node.type === "stepper") {
       (node.content ?? []).forEach((step, index) => {
-        lines.push(
+        output?.push(
           `### ${index + 1}. ${step.attrs?.title || `第 ${index + 1} 步`} [${step.attrs?.id ?? ""}]`,
           "",
         );
-        visit(step, depth + 1);
+        visit(step, depth + 1, output);
       });
       return;
     }
-    if (node.type === "listItem" || node.type === "taskItem") {
-      lines.push(
-        `${node.type === "taskItem" ? `- [${attrs.checked ? "x" : " "}]` : "-"} ${markdownText(node)}`,
-        "",
-      );
+    if (output && ["bulletList", "orderedList", "taskList"].includes(node.type ?? "")) {
+      const list = markdownList(node, (item) => {
+        const body: string[] = [];
+        visit(item, depth + 1, body);
+        return body.join("\n");
+      });
+      output.push(list, "");
       return;
     }
-    for (const child of node.content ?? []) visit(child, depth + 1);
+    for (const child of node.content ?? []) visit(child, depth + 1, output);
   }
-  visit(document.content, 0);
-  return { outline, markdown: lines.join("\n").trim() };
+  visit(document.content, 0, lines);
+  return { outline, markdown: lines?.join("\n").trim() ?? "" };
 }

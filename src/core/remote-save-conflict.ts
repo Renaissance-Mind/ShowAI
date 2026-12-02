@@ -122,10 +122,8 @@ export async function preserveRemoteSave(
     changes,
     new Map([[path, current.revision ?? null]]),
   );
-  const localPage = preserved.records[0]?.variants.find(
-    (variant) => variant.source.deviceId === source.config.deviceId,
-  );
+  const localPage = preserved.pageCopies[0];
   if (!localPage) throw new CoreError("INVALID_DATA", "跨设备草稿副本未生成。");
   const saved = await store.readPage(projectId, localPage.pageId);
-  return { ...saved, retainedSyncConflicts: preserved.records };
+  return { ...saved, retainedSyncConflicts: [localPage.record] };
 }

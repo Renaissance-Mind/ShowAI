@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { pluginNeedsUpdate, usePluginHosts } from "./usePluginHosts";
+import { pluginNeedsUpdate, usePluginHosts, type PluginHosts } from "./usePluginHosts";
 import {
   Bot,
   Cloud,
@@ -452,6 +452,7 @@ function ThemePreview({ theme }: { theme: "light" | "dark" }) {
 }
 
 export function SettingsPanel({
+  plugins,
   syncRequest,
   onOpenProject,
   section,
@@ -467,6 +468,7 @@ export function SettingsPanel({
   onOpenDocs,
   onOpenFaq,
 }: {
+  plugins: PluginHosts;
   syncRequest?: ProjectSyncRequest;
   onOpenProject?: (projectId: string) => Promise<void>;
   section: SettingsSection;
@@ -697,7 +699,7 @@ export function SettingsPanel({
           <RemoteMcpSettings home={info?.home} />
         ))}
       {section === "plugins" && info && (
-        <PluginInstallSettings home={info.home} />
+        <PluginInstallSettings home={info.home} plugins={plugins} />
       )}
       {section === "about" && (
         <AboutFeedback

@@ -1,17 +1,25 @@
 import { useEffect, useState } from "react";
 import type { SampleState } from "../core/onboarding";
+import type { PageSummary } from "../core/model";
 import type { AgentConnectionRecord } from "../agent/mcp-connections";
-import { getLocale, translator, type Locale } from "../i18n";
+import { getLocale, resolveLocale, translator, type Locale } from "../i18n";
 import messages from "../i18n/messages/onboarding";
 import { desktop, errorCode, errorMessage } from "../host/bridge";
 
 export const SAMPLE_KEYS = ["kyoto", "attention", "foldable"] as const;
 export type SampleKey = (typeof SAMPLE_KEYS)[number];
-export const SAMPLE_ICONS: Record<SampleKey, string> = {
-  kyoto: "⛩️",
-  attention: "🔦",
-  foldable: "📱",
-};
+export function visibleSamplePages(
+  samples: SampleState | null,
+  pages?: PageSummary[],
+) {
+  if (samples?.state !== "seeded" || !pages) return [];
+  return SAMPLE_KEYS.flatMap((key) => {
+    const page = pages.find(
+      (item) => item.id === samples.pages[key] && !item.archived,
+    );
+    return page ? [{ key, page }] : [];
+  });
+}
 
 const sources: Record<
   Locale,
@@ -44,9 +52,13 @@ export function useSampleProject(
   onError: (error: unknown) => void,
 ) {
   const [samples, setSamples] = useState<SampleState | null>(null);
-  const [preparing, setPreparing] = useState(false);
+  const [progress, setProgress] = useState<{
+    home: string;
+    phase: "seeding" | "ready";
+  } | null>(null);
   useEffect(() => {
     setSamples(null);
+    setProgress(null);
     if (!home) return;
     let stopped = false;
     void (async () => {
@@ -58,35 +70,48 @@ export function useSampleProject(
         });
       if (stopped || !current) return;
       setSamples(current.samples);
-      if (current.samples?.state !== "pending") return;
-      setPreparing(true);
-      try {
-        const locale = getLocale();
-        const t = translator(messages);
-        const pages = await Promise.all(
-          SAMPLE_KEYS.map(async (key) => ({
-            key,
-            artifact: (await sources[locale][key]()).default,
-          })),
-        );
-        const next = await desktop.invoke<SampleState | null>(
-          "agent:seedSamples",
-          { name: t("samples.project"), icon: "🧩", locale, pages },
-        );
-        if (stopped) return;
-        setSamples(next);
-        if (next?.state === "seeded") await onCreated();
-        if (next?.state === "failed")
-          onError(new Error(t("samples.failed", { error: next.error })));
-      } finally {
-        if (!stopped) setPreparing(false);
-      }
-    })().catch((reason) => {
-      if (!stopped) onError(new Error(errorMessage(reason)));
-    });
+      if (!current.samples || current.samples.state === "seeded") return;
+      setProgress({ home, phase: "seeding" });
+      const locale =
+        current.samples.state === "seeding" && current.samples.locale
+          ? resolveLocale(current.samples.locale)
+          : getLocale();
+      const t = translator(messages);
+      const pages = await Promise.all(
+        SAMPLE_KEYS.map(async (key) => ({
+          key,
+          artifact: (await sources[locale][key]()).default,
+        })),
+      );
+      if (stopped) return;
+      const next = await desktop.invoke<SampleState | null>(
+        "agent:seedSamples",
+        {
+          name: messages.catalogs[locale]["samples.project"],
+          icon: "🧩",
+          locale,
+          pages,
+        },
+      );
+      if (stopped) return;
+      setSamples(next);
+      if (next?.state === "seeded") await onCreated();
+      if (next?.state === "failed")
+        onError(new Error(t("samples.failed", { error: next.error })));
+    })()
+      .catch((reason) => {
+        if (!stopped) onError(new Error(errorMessage(reason)));
+      })
+      .finally(() => {
+        if (!stopped) setProgress({ home, phase: "ready" });
+      });
     return () => {
       stopped = true;
     };
   }, [home]);
-  return { samples, preparing };
+  return {
+    samples,
+    preparing: progress?.home === home && progress.phase === "seeding",
+    ready: !home || (progress?.home === home && progress.phase === "ready"),
+  };
 }

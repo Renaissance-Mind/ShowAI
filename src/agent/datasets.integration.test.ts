@@ -193,6 +193,45 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
+test("outline reads bound their payload while full reads keep the dataset rows", async () => {
+  const rows = Array.from({ length: 1000 }, (_, i) => ({
+    id: "r" + i,
+    note: "Review the linked source before publishing. ".repeat(8) + i,
+  }));
+  const page = await ok("page_create", {
+    title: "Project notes",
+    blocks: [
+      { kind: "text", data: { content: "Introduction" } },
+      {
+        kind: "database",
+        data: { title: "Notes", columns: [{ id: "note", name: "Note", type: "text" }], rows },
+      },
+    ],
+  });
+  const pageId = page.document.id;
+  const blockId = widget(page.document, "database").attrs.id;
+  const shared = await ok("dataset_write", {
+    action: "create",
+    name: "Shared notes",
+    fromBlock: { pageId, blockId, baseHash: page.hash, baseRevision: page.revision, local: [] },
+  });
+  for (const options of [{}, { detail: "outline", offset: 1, limit: 1 }]) {
+    const outline = await ok("page_read", { pageId, ...options });
+    expect(outline.format).toBe("outline");
+    expect(outline.outline).toContainEqual(expect.objectContaining({ id: blockId, title: "Notes" }));
+    expect(outline.datasetBases).toEqual({ [shared.dataset.id]: shared.hash });
+    expect(outline.bindings[0]).toMatchObject({ blockId, datasetId: shared.dataset.id, status: "ok" });
+    expect(outline.bindings[0]).not.toHaveProperty("props");
+    expect(outline.bindings[0]).not.toHaveProperty("sources");
+    expect(JSON.stringify(outline)).not.toContain(rows[999].note);
+  }
+  const intro = await ok("page_read", { pageId, detail: "outline", limit: 1 });
+  expect(intro).not.toHaveProperty("bindings");
+  expect(intro).not.toHaveProperty("datasetBases");
+  const full = await ok("page_read", { pageId, detail: "full", rendered: false });
+  expect(full.bindings[0].props.rows).toEqual(rows);
+});
+
 test("two pages share one dataset; both write, merge and conflict at the field", async () => {
   const component = await saveComponent(
     root,

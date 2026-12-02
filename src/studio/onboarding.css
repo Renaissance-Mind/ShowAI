@@ -70,6 +70,7 @@
   font-weight: 500;
 }
 .studio-welcome-host-state {
+  margin: 0;
   color: var(--muted);
   font-size: 12px;
   line-height: 1.5;
@@ -188,12 +189,12 @@
   .studio-welcome-host {
     flex-wrap: wrap;
   }
-  .studio-welcome-host .agent-brand-icon + .studio-welcome-host-text ~ .settings-button {
+  .studio-welcome-host .agent-brand-icon + .studio-welcome-host-text ~ :is(.settings-button, .plugin-host-actions) {
     margin-left: 44px;
   }
 }
 @container (max-width: 280px) {
-  .studio-welcome-host .agent-brand-icon + .studio-welcome-host-text ~ .settings-button {
+  .studio-welcome-host .agent-brand-icon + .studio-welcome-host-text ~ :is(.settings-button, .plugin-host-actions) {
     margin-left: 0;
   }
 }

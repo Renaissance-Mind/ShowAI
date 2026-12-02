@@ -7,10 +7,12 @@ export function workbenchCapabilities(platform?: string, forceSinglePage = false
       document.documentElement.dataset.native === "ios");
   const singlePage = forceSinglePage || isSinglePageWorkbench();
   const workspaceWindows = !ios && !singlePage;
+  const host =
+    typeof window === "undefined" ? undefined : window.__SHOWAI_LOCAL__;
   const remote = typeof window !== "undefined" && codexWorkbench()?.remote === true;
   const embedded =
     typeof window !== "undefined" &&
-    (!!window.__SHOWAI_LOCAL__?.dshWorkbench || !!antigravityWorkbench());
+    (!!host?.dshWorkbench || !!antigravityWorkbench());
   return {
     remote,
     singlePage,
@@ -24,6 +26,8 @@ export function workbenchCapabilities(platform?: string, forceSinglePage = false
     externalChanges: !ios && !remote,
     componentSource: !ios && !remote,
     componentThumbnails: !ios && !remote,
-    remoteApprovals: !ios && !embedded && !remote,
+    remoteApprovals:
+      !ios && !embedded && !remote && host?.capabilities?.remoteApprovals !== false,
+    agentScan: host?.capabilities?.agentScan !== false,
   };
 }

@@ -249,7 +249,7 @@ The 1 MB limit applies to the **final emitted UTF-8 fragment**, after compressio
 
 ### Local and online reader delivery
 
-Conversation presentation prefers a bundled reader and selected dependencies, compressed losslessly to fit the host budget. If it remains too large, a published reader can provide an online fallback. `page_present` and `render_document` still return complete offline HTML/source; selected `blockIds` affect the inline preview only. Low-level partial exports produce partial source.
+Conversation presentation prefers a bundled reader and selected dependencies, compressed losslessly to fit the host budget. If it remains too large, a published reader can provide an online fallback. Both presentation tools return complete offline HTML and source. For a saved Page, With `blockIds`, the preview and `delivery.selection.html` and `delivery.selection.source` contain the selected blocks. Share those files for an excerpt. The existing `delivery.html` and `delivery.source` contain the full Page. The selection source records its `selection.blockIds`, as does an explicit partial export.
 
 `npm run build:cdn` builds code-split ES modules in `dist-cdn/`, packaged as `showai-reader` with the app version plus reader content hash. Packaged runtimes carry `assets/cdn-manifest.json`, pinning the exact reader. Online delivery loads from ShowAI's reader origin, then jsDelivr and unpkg; it starts a backup after 1.5 seconds and reports failure after 15 seconds. A successful fallback mounts only once. Reader resources declare these origins in their host CSP.
 

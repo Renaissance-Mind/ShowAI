@@ -49,8 +49,10 @@ export default defineMessages("onboarding", {
     "samples.foldable": "该买哪台折叠屏？",
     "samples.preparing": "正在准备示例…",
     "samples.failed": "示例未能创建：{error}",
+    "samples.missingHistory": "旧版示例的创建记录已清理，无法确认原来的项目和页面。",
     "status.label": "Agent 状态",
     "status.checking": "正在检测 Agent…",
+    "status.scanUnavailable": "此工作台未启用本机 Agent 探测",
     "status.ready": "可以使用",
     "status.change": "更改",
     "status.agentMissing":
@@ -136,8 +138,10 @@ export default defineMessages("onboarding", {
     "samples.foldable": "Which foldable to buy?",
     "samples.preparing": "Preparing examples…",
     "samples.failed": "The examples couldn't be created: {error}",
+    "samples.missingHistory": "The earlier library no longer has the records needed to identify its examples.",
     "status.label": "Agent status",
     "status.checking": "Checking the Agent…",
+    "status.scanUnavailable": "Local Agent scanning is disabled in this workbench",
     "status.ready": "Ready",
     "status.change": "Change",
     "status.agentMissing":

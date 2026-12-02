@@ -1,13 +1,16 @@
-import { afterAll, beforeAll, expect, test } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { createHash, randomBytes } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { AccountCipher } from "../sync/account-crypto";
 import { hash } from "../sync/protocol";
-import { createServer } from "node:http";
+import { createServer, request as forwardRequest } from "node:http";
+import type { AddressInfo } from "node:net";
+import type { ShowDocument } from "../types";
 import { chromium } from "playwright-core";
 import { readingBrowserExecutable } from "./reading-renderer";
 import { SQLiteMetadata } from "../server/node-storage";
@@ -45,13 +48,13 @@ async function post(url: string, value: unknown, token?: string) {
     throw new Error(`${response.status}: ${await response.text()}`);
   return response.json();
 }
-async function client(token?: string) {
+async function client(token?: string, gateway = http.url) {
   const result = new Client({
     name: "showai-integration-test",
     version: "1.0.0",
   });
   await result.connect(
-    new StreamableHTTPClientTransport(new URL(http.url + "/mcp"), {
+    new StreamableHTTPClientTransport(new URL(gateway + "/mcp"), {
       requestInit: {
         headers: token ? { authorization: `Bearer ${token}` } : {},
       },
@@ -67,9 +70,10 @@ function data(result: Awaited<ReturnType<Client["callTool"]>>) {
 async function authorize(
   scope = "projects.read projects.write",
   access = "selected",
+  { gateway = http.url, syncUrl = sync.url, project = projectId, name = "integration-user" } = {},
 ) {
   const redirect = "http://127.0.0.1:12345/callback";
-  const registration = await post(http.url + "/oauth/register", {
+  const registration = await post(gateway + "/oauth/register", {
     client_name: "ShowAI acceptance client",
     redirect_uris: [redirect],
     token_endpoint_auth_method: "none",
@@ -84,9 +88,9 @@ async function authorize(
     code_challenge_method: "S256",
     scope,
     state: "state-must-return",
-    resource: http.url + "/mcp",
+    resource: gateway + "/mcp",
   });
-  const start = await fetch(http.url + "/oauth/authorize?" + query);
+  const start = await fetch(gateway + "/oauth/authorize?" + query);
   const form = await start.text();
   expect(start.status, form).toBe(200);
   const flow = form.match(/name="flow" value="([^"]+)"/)![1],
@@ -94,27 +98,27 @@ async function authorize(
   const headers = {
     "content-type": "application/x-www-form-urlencoded",
     cookie: start.headers.get("set-cookie")!.split(";")[0],
-    origin: http.url,
+    origin: gateway,
   };
-  const login = await fetch(http.url + "/oauth/login", {
+  const login = await fetch(gateway + "/oauth/login", {
     method: "POST",
     headers,
     body: new URLSearchParams({
       flow,
       csrf,
-      server: sync.url,
-      account: "integration-user",
+      server: syncUrl,
+      account: name,
       password: "test-only-passphrase-123",
     }),
   });
-  expect(await login.text()).toContain(projectId);
-  const consent = await fetch(http.url + "/oauth/consent", {
+  expect(await login.text()).toContain(project);
+  const consent = await fetch(gateway + "/oauth/consent", {
     method: "POST",
     headers,
     body: new URLSearchParams({
       flow,
       csrf,
-      project: projectId,
+      project,
       access,
       decision: "allow",
     }),
@@ -123,23 +127,23 @@ async function authorize(
   expect(consent.status).toBe(302);
   const location = new URL(consent.headers.get("location")!);
   expect(location.searchParams.get("state")).toBe("state-must-return");
-  expect(location.searchParams.get("iss")).toBe(http.url);
+  expect(location.searchParams.get("iss")).toBe(gateway);
   const params = {
     grant_type: "authorization_code",
     client_id: registration.client_id,
     code: location.searchParams.get("code"),
     redirect_uri: redirect,
-    resource: http.url + "/mcp",
+    resource: gateway + "/mcp",
     code_verifier: verifier,
   };
-  const wrong = await fetch(http.url + "/oauth/token", {
+  const wrong = await fetch(gateway + "/oauth/token", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...params, code_verifier: "x".repeat(43) }),
   });
   expect(wrong.status).toBe(400);
-  const tokens = await post(http.url + "/oauth/token", params);
-  const replay = await fetch(http.url + "/oauth/token", {
+  const tokens = await post(gateway + "/oauth/token", params);
+  const replay = await fetch(gateway + "/oauth/token", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(params),
@@ -456,6 +460,150 @@ test("anonymous clients discover and customize public resources without a projec
   expect(JSON.stringify(malformed.content)).toContain("kind='custom'");
 }, 60_000);
 
+test("a selected-block download and reader expose only the selected content through their URLs", async () => {
+  const remote = await client((await authorize()).access_token);
+  const created = data(
+    await remote.callTool({
+      name: "page_create",
+      arguments: {
+        projectId,
+        title: "Excerpts",
+        blocks: ["Share this paragraph", "Keep this paragraph private"].map(
+          (content) => ({
+            kind: "text",
+            data: { format: "markdown", content },
+          }),
+        ),
+      },
+    }),
+  );
+  const document = created.document as {
+    id: string;
+    content: { content: { attrs: { id: string } }[] };
+  };
+  const blockIds = [document.content.content[0].attrs.id];
+  const result = await remote.callTool({
+    name: "page_present",
+    arguments: { projectId, pageId: document.id, blockIds },
+  });
+  const receipt = data(result);
+  const delivery = receipt.delivery as {
+    html: string;
+    source: string;
+    inline: string;
+    selection: { html: string; source: string; blockIds: string[] };
+  };
+  expect(delivery).toMatchObject({
+    scopes: {
+      html: "full-page",
+      source: "full-page",
+      inline: "selected-blocks",
+      selection: "selected-blocks",
+    },
+    selection: { blockIds },
+  });
+  expect(receipt.display).toMatchObject({
+    previewScope: "selected-blocks",
+    blockIds,
+  });
+  for (const url of [
+    delivery.html,
+    delivery.source,
+    delivery.selection.html,
+    delivery.selection.source,
+  ]) {
+    const response = await fetch(url);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-disposition")).toContain(
+      new URL(url).pathname.split("/").at(-1),
+    );
+    const body = await response.text();
+    expect(body).toContain("Share this paragraph");
+    expect(body.includes("Keep this paragraph private")).toBe(
+      url === delivery.html || url === delivery.source,
+    );
+  }
+  for (const url of [
+    delivery.selection.html,
+    delivery.selection.source,
+    delivery.inline,
+  ])
+    for (const full of ["page.html", "page.showai.json", "online.html"])
+      expect((await fetch(new URL(full, url), { method: "HEAD" })).status).toBe(
+        404,
+      );
+
+  const presentTool = (await remote.listTools()).tools.find((tool) => tool.name === "page_present");
+  const readerUri = presentTool?._meta?.["openai/outputTemplate"];
+  if (typeof readerUri !== "string") throw new Error("Missing MCP reader URI");
+  const resource = await remote.readResource({ uri: readerUri });
+  const readerResource = resource.contents[0];
+  if (!("text" in readerResource)) throw new Error("Missing MCP reader");
+  const path = join(directory, "selection-reader.html");
+  await writeFile(path, readerResource.text);
+  const browser = await chromium.launch({
+    headless: true,
+    executablePath: await readingBrowserExecutable(),
+  });
+  try {
+    const reader = await browser.newPage({ locale: "en-US" });
+    await reader.goto(pathToFileURL(path).href);
+    await reader.evaluate(
+      (result) =>
+        window.postMessage(
+          {
+            jsonrpc: "2.0",
+            method: "ui/notifications/tool-result",
+            params: result,
+          },
+          "*",
+        ),
+      result,
+    );
+    await reader.getByText("Share this paragraph", { exact: true }).waitFor();
+    expect(
+      await reader
+        .getByText("Keep this paragraph private", { exact: true })
+        .count(),
+    ).toBe(0);
+    await reader.getByText("Selection files", { exact: true }).click();
+    expect(
+      await reader
+        .getByRole("link", { name: "Selected blocks HTML" })
+        .getAttribute("href"),
+    ).toBe(delivery.selection.html);
+    expect(
+      await reader
+        .getByRole("link", { name: "Selected blocks source" })
+        .getAttribute("href"),
+    ).toBe(delivery.selection.source);
+    expect(await reader.locator("#files a").count()).toBe(2);
+    const standalone = join(directory, "selected-blocks.html");
+    await writeFile(
+      standalone,
+      await (await fetch(delivery.selection.html)).text(),
+    );
+    await reader.goto(pathToFileURL(standalone).href);
+    await reader.getByText("Share this paragraph", { exact: true }).waitFor();
+    await reader.locator(".portable-options-trigger").click();
+    const download = reader.waitForEvent("download");
+    await reader
+      .getByRole("button", {
+        name: /download selected blocks source|下载选区源文件/i,
+      })
+      .click();
+    const file = await download;
+    expect(file.suggestedFilename()).toMatch(/\.selection\.showai\.json$/);
+    const source = JSON.parse(await readFile(await file.path(), "utf8"));
+    expect(source.selection.blockIds).toEqual(blockIds);
+    expect(JSON.stringify(source.document)).not.toContain(
+      "Keep this paragraph private",
+    );
+  } finally {
+    await browser.close();
+  }
+}, 60_000);
+
 test("a text-only remote client writes the same synchronized page seen by the desktop and preserves stale-write conflicts", async () => {
   const credentials = await authorize(),
     remote = await client(credentials.access_token);
@@ -552,6 +700,318 @@ test("a text-only remote client writes the same synchronized page seen by the de
   });
   expect(other.isError).toBe(true);
 }, 120_000);
+
+describe("synchronized HTTP page write receipts", () => {
+  let onHeads: (() => Promise<void>) | undefined;
+  let proxy: ReturnType<typeof createServer>;
+  let gateway: Awaited<ReturnType<typeof startMcpHttpServer>>;
+  let remote: Client;
+  let local: AgentService;
+  let projectId: string;
+  let state: string;
+  beforeAll(async () => {
+    local = new AgentService({ root: join(directory, "receipt-desktop") });
+    projectId = (await local.createProject("Write receipts")).id;
+    const name = "receipt-writer";
+    const account = await post(sync.url + "/api/auth/register", {
+      name,
+      password: "test-only-passphrase-123",
+      device: "desktop",
+      registrationKey: "isolated-integration-registration-key",
+    });
+    const manager = syncManager(local.store.root);
+    const connection = await manager.connect({
+      url: sync.url,
+      token: account.token,
+    });
+    await manager.attach(connection.id, projectId);
+    await manager.stop();
+    proxy = createServer(async (req, res) => {
+      try {
+        if (req.url?.endsWith("/api/projects/heads")) await onHeads?.();
+        const upstream = forwardRequest(
+          new URL(req.url!, sync.url),
+          {
+            method: req.method,
+            headers: { ...req.headers, host: new URL(sync.url).host },
+          },
+          (reply) => {
+            res.writeHead(reply.statusCode!, reply.headers);
+            reply.pipe(res);
+          },
+        );
+        upstream.on("error", (error) => res.destroy(error));
+        req.pipe(upstream);
+      } catch (error) {
+        res.destroy(error instanceof Error ? error : new Error(String(error)));
+      }
+    });
+    await new Promise<void>((resolve) => proxy.listen(0, "127.0.0.1", resolve));
+    const syncUrl = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}${new URL(sync.url).pathname}`;
+    state = join(directory, "gateway-race");
+    gateway = await startMcpHttpServer({
+      stateDirectory: state,
+      syncServers: [syncUrl],
+      port: 0,
+    });
+    const credentials = await authorize(undefined, undefined, {
+      gateway: gateway.url,
+      syncUrl,
+      project: projectId,
+      name,
+    });
+    remote = await client(credentials.access_token, gateway.url);
+  }, 60_000);
+  afterAll(async () => {
+    await gateway?.close();
+    proxy?.closeAllConnections();
+    if (proxy)
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
+    if (local) await syncManager(local.store.root).stop();
+  });
+  const call = (name: string, args: Record<string, unknown>) =>
+    remote.callTool({ name, arguments: { projectId, ...args } });
+  const read = async (pageId: string) =>
+    data(await call("page_read", { pageId, rendered: false })) as {
+      document: ShowDocument;
+      hash: string;
+      revision: string;
+    };
+  const desktopSync = async () => {
+    const status = await syncManager(local.store.root).run(projectId);
+    expect(status.projects.find((p) => p.projectId === projectId)?.status).toBe(
+      "synced",
+    );
+  };
+  const profiles = ["receipt", "source", "full"] as const;
+  const cases = [
+    "uncontested",
+    "before-call",
+    "before-upload",
+    "merge",
+  ].flatMap((timing) => profiles.flatMap((profile) => {
+    const writes = timing === "before-upload"
+      ? ["page_apply", "page_save"]
+      : [profile === "source" ? "page_save" : "page_apply"];
+    return writes.map((write) => [timing, profile, write] as const);
+  }));
+  test.each(cases)(
+    "returns the saved page for %s with the %s response to %s",
+    async (timing, profile, write) => {
+      const created = data(
+        await call("page_create", { title: "Shared title" }),
+      );
+      const original = (created.document as ShowDocument).id;
+      const initial = await read(original);
+      await desktopSync();
+      const desktop = await local.store.readPage(projectId, original);
+      let publications = 0;
+      const publishDesktop = async () => {
+        await local.savePage(
+          projectId,
+          original,
+          {
+            ...desktop.document,
+            ...(timing === "merge"
+              ? { title: "Desktop title" }
+              : { icon: "desktop" }),
+          },
+          desktop.hash,
+          undefined,
+          undefined,
+          desktop.revision,
+        );
+        await desktopSync();
+        publications++;
+      };
+      if (timing === "before-call") await publishDesktop();
+      if (timing === "before-upload" || timing === "merge") {
+        const [grant] = await readdir(join(state, "replicas"));
+        const replica = new AgentService({
+          root: join(state, "replicas", grant),
+        });
+        onHeads = async () => {
+          if (
+            (await replica.store.readPage(projectId, original)).document
+              .icon === "agent"
+          ) {
+            onHeads = undefined;
+            await publishDesktop();
+          }
+        };
+      }
+      const result = await call(write, {
+        pageId: original,
+        baseHash: initial.hash,
+        baseRevision: initial.revision,
+        ...(profile === "receipt" ? {} : { response: profile }),
+        ...(write === "page_save"
+          ? { document: { ...initial.document, icon: "agent" } }
+          : {
+              operations: [{ type: "page.set", fields: { icon: "agent" } }],
+            }),
+      });
+      onHeads = undefined;
+      const saved = data(result);
+      expect(publications).toBe(timing === "uncontested" ? 0 : 1);
+      expect(result.structuredContent).toMatchObject({
+        synchronization: { state: "synced", projectId },
+      });
+      const text = (result.content as { type: string; text: string }[]).find(
+        (item) => item.type === "text",
+      )!;
+      expect(JSON.parse(text.text)).toEqual(result.structuredContent);
+      const pageId = String(saved.pageId);
+      const current = await read(pageId);
+      expect(saved).toMatchObject({
+        pageId: current.document.id,
+        title: current.document.title,
+        hash: current.hash,
+        revision: current.revision,
+        openUrl: `showai://project/${projectId}/page/${pageId}`,
+      });
+      expect(current.document.icon).toBe("agent");
+      if (profile === "receipt") expect(saved.document).toBeUndefined();
+      else expect(saved.document).toEqual(current.document);
+      await desktopSync();
+      const downloaded = await local.store.readPage(projectId, pageId);
+      expect(downloaded.hash).toBe(current.hash);
+      if (timing === "before-call" || timing === "before-upload") {
+        expect(pageId).not.toBe(original);
+        expect(saved.retainedSyncConflicts).toMatchObject([
+          {
+            originalPageId: original,
+            originalOpenUrl: `showai://project/${projectId}/page/${original}`,
+            variants: expect.arrayContaining(
+              [{ pageId: original }, { pageId }].map((v) =>
+                expect.objectContaining(v),
+              ),
+            ),
+          },
+        ]);
+        const records = (
+          await syncManager(local.store.root).retainedConflicts(projectId)
+        ).filter((record) => record.originalPageId === original);
+        expect(records).toHaveLength(1);
+        expect(records[0].variants).toHaveLength(2);
+        expect(saved.retainedSyncConflicts).toMatchObject(records);
+        expect((await read(original)).document.icon).toBe("desktop");
+        const followup = data(
+          await call("page_apply", {
+            pageId,
+            baseHash: saved.hash,
+            baseRevision: saved.revision,
+            operations: [
+              { type: "page.set", fields: { title: "Continued on copy" } },
+            ],
+          }),
+        );
+        expect(followup).toMatchObject({
+          pageId,
+          title: "Continued on copy",
+        });
+        expect(followup.retainedSyncConflicts).toBeUndefined();
+        await desktopSync();
+        expect((await local.store.readPage(projectId, pageId)).hash).toBe(
+          followup.hash,
+        );
+        expect(
+          (await local.store.readPage(projectId, original)).document.icon,
+        ).toBe("desktop");
+      } else {
+        expect(pageId).toBe(original);
+        expect(saved.retainedSyncConflicts).toBeUndefined();
+        if (timing === "merge") expect(saved.title).toBe("Desktop title");
+      }
+      if (timing === "uncontested") {
+        const missing = await call(write, {
+          pageId,
+          baseHash: current.hash,
+          ...(write === "page_save"
+            ? { document: current.document }
+            : { operations: [] }),
+        });
+        expect(missing.isError).toBe(true);
+        expect(JSON.stringify(missing.structuredContent)).toContain(
+          "baseRevision",
+        );
+      }
+      const evidence = process.env.SHOWAI_TEST_EVIDENCE_ROOT;
+      if (evidence) {
+        await mkdir(evidence, { recursive: true });
+        await writeFile(
+          join(evidence, `http-page-${timing}-${profile}-${write}.json`),
+          JSON.stringify(
+            {
+              timing,
+              profile,
+              write,
+              originalPageId: original,
+              desktopPublications: publications,
+              receipt: result.structuredContent,
+              gatewayRead: {
+                pageId: current.document.id,
+                icon: current.document.icon,
+                hash: current.hash,
+                revision: current.revision,
+              },
+              desktopRead: {
+                pageId: downloaded.document.id,
+                icon: downloaded.document.icon,
+                hash: downloaded.hash,
+                revision: downloaded.revision,
+              },
+            },
+            null,
+            2,
+          ) + "\n",
+        );
+      }
+    },
+    60_000,
+  );
+  test("a desktop ABA edit requires the new revision even when the Page hash matches", async () => {
+    const created = data(await call("page_create", { title: "Baseline" }));
+    const pageId = (created.document as ShowDocument).id;
+    const baseline = await read(pageId);
+    await desktopSync();
+    for (const title of ["Intervening version", baseline.document.title]) {
+      const current = await local.store.readPage(projectId, pageId);
+      await local.savePage(
+        projectId,
+        pageId,
+        { ...current.document, title },
+        current.hash,
+        undefined,
+        undefined,
+        current.revision,
+      );
+      await desktopSync();
+    }
+    const restored = await read(pageId);
+    expect(restored.hash).toBe(baseline.hash);
+    expect(restored.revision).not.toBe(baseline.revision);
+    for (const name of ["page_apply", "page_save"]) {
+      const attempt = await call(name, {
+        pageId,
+        baseHash: baseline.hash,
+        baseRevision: baseline.revision,
+        ...(name === "page_save"
+          ? { document: { ...baseline.document, title: "Stale edit" } }
+          : {
+              operations: [
+                { type: "page.set", fields: { title: "Stale edit" } },
+              ],
+            }),
+      });
+      expect(attempt.isError).toBe(true);
+      expect(attempt.structuredContent).toMatchObject({
+        error: { code: "CONFLICT" },
+      });
+    }
+    expect((await read(pageId)).revision).toBe(restored.revision);
+  }, 60_000);
+});
 
 test("anonymous custom component source compiles with pinned versions and is returned as reusable source", async () => {
   const anonymous = await client();

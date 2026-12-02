@@ -207,6 +207,8 @@ Every successful `--json` command returns `{ "ok": true, "data": ... }`. Failure
 
 Only `import` and `datasets transform` support `--dry-run`. The CLI rejects unknown or unsupported options before opening the library. With `--json`, these errors use the same JSON format.
 
+For file imports, preview conversion notes with `showai import PATH --project PROJECT --dry-run --json`. The import receipt keeps those notes in `plan.warnings`. Notion rows with the same title use exported page IDs or matching properties to identify their detail pages. Unresolved rows keep their data and their detail pages stay available separately. Word equations become editable inline or display formulas. Unsupported Office Math is preserved as XML with its location in the notes.
+
 ## Page and Board containers
 
 New resources use artifact v3 and default to Page. Use `pages create --kind board` for a spatial workspace. `showai guide containers --json` describes recursive surfaces, parent-owned frames, per-surface views and drawing nodes. Content lives in the tree, frames in layout and saved views in surfaceViews. The project folder parentId differs from a content operation's container parentId.
@@ -280,6 +282,8 @@ Built-in renderer source is maintained in the ShowAI repository. Compiled-only i
 
 ## Edit pages safely
 
+Use `pages read --detail outline` to find block IDs. Each binding summary identifies its dataset and version. The default structured read switches to an outline when the page source and binding data together exceed 256 KiB. Request selected blocks or `--detail full` to read their values. Markdown output preserves nested numbering and manual line breaks.
+
 ```sh
 showai pages create --project PROJECT --input page.showai.json --json
 showai pages read PAGE --project PROJECT --json
@@ -287,6 +291,10 @@ showai pages diff PAGE --project PROJECT --since PREVIOUS_HASH --json
 showai pages apply PAGE --project PROJECT --input operations.json --base-hash CURRENT_HASH --base-revision CURRENT_REVISION --json
 showai pages save PAGE --project PROJECT --input revised.showai.json --base-hash CURRENT_HASH --base-revision CURRENT_REVISION --json
 ```
+
+For `page_apply` and `page_save` on a versioned library, send the `hash` and `revision` from the same Page read as `baseHash` and `baseRevision`. File libraries accept the hash alone. A local stdio connection can complete an older hash-only request when its own successful `page_read` associated that Page and hash with a single revision. HTTP clients send both fields. The CLI can fill `--base-revision` from a retained read for `--base-hash`.
+
+A hosted HTTP write with `synchronization.state` equal to `synced` returns the final saved Page. Use its `pageId`, `hash` and `revision` for the next edit. If the desktop and Agent changed the same field, `openUrl` opens the Agent's retained copy. Each entry in `retainedSyncConflicts` links to the originally edited Page through `originalOpenUrl` and lists both copies in `variants`. This also covers a desktop upload that arrived after the gateway's local save. Both `source` and `full` include the document at the returned ID.
 
 Read before writing, retain stable block ids and inspect user changes against the retained read/draft baseline. On `CONFLICT`, read again and merge deliberately; do not reuse an old full-document replacement with a newer hash. The authoring guide gives operation shapes, while the document guide covers the JSON tree. An input path of `-` reads JSON from stdin.
 
@@ -410,11 +418,11 @@ Full-page export defaults to `--presentation spatial`. Use `--presentation readi
 
 For partial visualization, pass `--blocks ID,ID` with html or inline. IDs identify page node instances (`attrs.id` from `pages read`), rather than catalog packages or children internal to component code. A selected region includes its descendants; multiple selections preserve page order and necessary ancestor containers without duplicates. Partial exports default to reading presentation and hide the page title. Explicit spatial presentation retains whiteboard positioning. Only selected content and its referenced runtimes enter the HTML and companion JSON. The stored page is unchanged; the partial JSON must not replace it. Site export rejects block selection.
 
-Use `show_component` for temporary visuals. When the connection offers `card_present`, deliver one group of original-Page cards for the Pages successfully created or edited in the turn. Each card is clickable. Follow the host adapter for its side editor or link behavior. For an explicit request to read the Page or a particular block in chat, use `page_present`. When the card tool is unavailable, report the project and use an available reader, file, or original-Page link.
+Use `show_component` for temporary visuals. When the connection offers `card_present`, deliver one group of original-Page cards for the Pages successfully created or edited in the turn. Each card is clickable. Follow the host adapter for its side editor or link behavior. For an explicit request to read the Page or a particular block in chat, use `page_present`. With `blockIds`, the preview and `delivery.selection.html` and `delivery.selection.source` contain the selected blocks. Share those files for an excerpt. The existing `delivery.html` and `delivery.source` contain the full Page. When the card tool is unavailable, report the project and use an available reader, file, or original-Page link.
 
 Scripts can export inline and use the host's actual display reference. This applies to standalone-page tasks as well. Codex plugins default to MCP Apps, which render the attached view without a visualize file reference. File-based previews remain an explicit fallback for hosts without MCP Apps. Open a preview for verification and optionally provide the full HTML link. Where the model writes the HTML itself (`SHOWAI_HOST_DISPLAY=model-html`, Claude Code), `page_present` and `render_document` return `conversation`: `mode: "compact"` carries `fragment` for the host's HTML tool, `too-large` asks for a second call with `blockIds` of one to three key blocks (also when embedded images put the page data over the conversation budget), and `unavailable` means the runtime has no CDN reader. See [conversation display](../plugins/showai/skills/use-showai/references/host-display.md). For focused revision results or automated progress updates, export the relevant stable block IDs. MCP `page_export` accepts the equivalent `blockIds` array.
 
-Bundled is the default. The reader, content and exact custom runtimes travel together; raster images must be embedded for offline delivery. HTML and inline exports also save editable source JSON. A static site includes relative navigation, source files and shared reader assets, and is intended for HTTP/static hosting. Whole-project export omits archived pages.
+Bundled is the default. The reader, content and exact custom runtimes travel together; raster images must be embedded for offline delivery. HTML and inline exports also save editable source JSON. A static site includes relative navigation, source files and shared reader assets, and is intended for HTTP/static hosting. Whole-project export omits archived pages. Each published Page keeps its own `<pageId>.html` bookmark. A Page named `index` uses `pages/<pageId>.html`. The site records its home in `showai-site.json` as `homePageId` and serves it at `index.html`. Overwriting an older site keeps its published home while that Page is included. If it is removed, the first remaining Page becomes home. Publishing one Page makes it the home of that site. Republishing a whole project after removing its last Page clears the old routes and leaves an empty home.
 
 In the workbench, **Export site → Online site** links each component to its verified release when the version and fingerprint match. It bundles the remaining components with the pages that use them. Explicit remote component export through the CLI or MCP requires a verified release for every component.
 

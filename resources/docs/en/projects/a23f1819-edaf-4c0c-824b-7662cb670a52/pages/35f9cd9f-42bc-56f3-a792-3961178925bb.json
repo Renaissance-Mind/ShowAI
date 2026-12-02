@@ -30,11 +30,11 @@
               "props": {
                 "eyebrow": "macOS app · Browser edition · Source",
                 "title": "Install ShowAI",
-                "lead": "Download the ShowAI app on a Mac with Apple silicon to get started; the agent plugin and runtime come with the app. On Windows or Linux, or to contribute to development, run the browser edition from source.",
+                "lead": "Download the desktop app for Apple silicon or Windows x64. It includes the agent plugin and runtime. The browser edition also runs from source on Linux, macOS and Windows.",
                 "facts": [
                   {
                     "label": "App",
-                    "value": "Apple Silicon · macOS 13+"
+                    "value": "Apple silicon · macOS 13+ / Windows x64"
                   },
                   {
                     "label": "Source code run",
@@ -76,7 +76,7 @@
           "content": [
             {
               "type": "text",
-              "text": "Install the app on a Mac"
+              "text": "Install the desktop app"
             }
           ]
         },
@@ -85,7 +85,7 @@
           "content": [
             {
               "type": "text",
-              "text": "You need a Mac with Apple silicon running macOS 13 or later. The app includes its own runtime, so you don't need to install Node.js or download the source code."
+              "text": "The desktop app runs on Windows x64 and on Apple silicon with macOS 13 or later. It includes its own runtime."
             }
           ],
           "attrs": {
@@ -102,12 +102,12 @@
               "props": {
                 "steps": [
                   {
-                    "title": "Download DMG",
-                    "body": "Download the DMG from the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest) on GitHub. The release also includes a ZIP of the same app and the checksum file `SHA256SUMS.txt`."
+                    "title": "Download the installer",
+                    "body": "Download the macOS DMG or the Windows x64 setup executable from the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest). Releases also include a macOS ZIP and `SHA256SUMS.txt`."
                   },
                   {
-                    "title": "Drag to Applications, then open it",
-                    "body": "Open the DMG, drag **ShowAI** into Applications, then open ShowAI from Applications.",
+                    "title": "Install and open ShowAI",
+                    "body": "On Windows x64, run the file ending in `-x64-setup.exe`. On macOS, open the DMG, drag **ShowAI** into Applications and open it.",
                     "result": "On first launch, ShowAI shows the welcome screen, which includes the plugin panel for connecting an agent."
                   },
                   {
@@ -173,7 +173,7 @@
           "content": [
             {
               "type": "text",
-              "text": "The app currently supports only Macs with Apple silicon, not Intel Macs."
+              "text": "The macOS release is built for Apple silicon."
             }
           ],
           "attrs": {
@@ -198,7 +198,7 @@
           "content": [
             {
               "type": "text",
-              "text": "On Windows or Linux, or to modify ShowAI itself, run the local browser edition. All three options use the same workbench and file format; you can install them side by side and share projects by pointing them to the same content library."
+              "text": "The local browser edition runs on Linux, macOS and Windows. It shares the workbench, file format and content library with the desktop app."
             }
           ],
           "attrs": {
@@ -217,7 +217,7 @@
                   {
                     "id": "desktop",
                     "label": "macOS App",
-                    "sub": "DMG installer",
+                    "sub": "Desktop installer",
                     "tone": "violet"
                   },
                   {
@@ -239,7 +239,7 @@
                     "group": "get",
                     "label": "form",
                     "values": {
-                      "desktop": "DMG from the latest GitHub release (Apple silicon, macOS 13+)",
+                      "desktop": "Windows x64 setup executable or macOS DMG (Apple silicon, macOS 13+)",
                       "package": "Package built for each system and architecture, `ShowAI-browser-VERSION-PLATFORM-ARCH`",
                       "source": "克隆仓库后 `npm ci`"
                     }
@@ -1334,7 +1334,7 @@
                 "steps": [
                   {
                     "title": "App: switch to the new version",
-                    "body": "Download the new DMG from the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest) and drag ShowAI into Applications to replace the old version. Then click Update and enable in Settings → Agent plugins so the plugin switches to the version bundled with the new app, and restart the agent. Your content library is not inside the app, so it is unaffected."
+                    "body": "Download the installer for your platform from the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest). Run the Windows installer or replace ShowAI in Applications on macOS. In Settings → Agent plugins, click Update and enable and restart the agent."
                   },
                   {
                     "title": "Source code: pull and rebuild",

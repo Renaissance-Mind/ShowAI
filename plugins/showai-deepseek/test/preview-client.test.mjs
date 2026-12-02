@@ -114,6 +114,8 @@ test("the client card distinguishes Pages from block selections and keeps the fu
     ),
   );
   assert.match(selected, /row\.fragment/);
+  assert.match(selected, /action\.openSelection/);
+  assert.match(selected, /action\.openFile/);
   assert.doesNotMatch(selected, /row\.page/);
 
   const failedBlock = resultBlock(

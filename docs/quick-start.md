@@ -8,15 +8,15 @@ ShowAI works inside the agent you already use: the plugin lets your agent build 
 
 ## Before you start
 
-- A Mac with Apple silicon running macOS 13 or later.
+- A Windows x64 PC or a Mac with Apple silicon running macOS 13 or later.
 - Install the host you want to connect and sign in if it requires an account. See the [supported hosts](../README.md#-supported-agents) for installation options and capabilities.
 - No agent yet? Use the [built-in agent](#without-claude-code-or-codex) with a model API key.
-- On Windows or Linux, [run the browser edition from source](#run-from-source).
+- On Linux, [run the browser edition from source](#run-from-source).
 
 ## 1. Install ShowAI
 
-1. Download the DMG from the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest).
-2. Open it and drag **ShowAI** into **Applications**, then open ShowAI.
+1. Download the installer for your platform from the [latest release](https://github.com/Renaissance-Mind/ShowAI/releases/latest).
+2. On Windows x64, run the file ending in `-x64-setup.exe` and follow the installer. On macOS, open the DMG, drag **ShowAI** into **Applications** and open it.
 3. Current builds are not yet notarized by Apple, so macOS may block the first launch. If it does, open **System Settings → Privacy & Security** and choose **Open Anyway** ([Apple's instructions](https://support.apple.com/en-us/102445)). Each release's notes say whether this is still needed.
 
 ShowAI checks for new releases in the background. Open **Settings → About & feedback** to see the available version. The refresh icon beside it checks again. **Install and restart** downloads the update, then shows a notice in the bottom-right corner when it is ready. Choose **Restart now**, wait 20 seconds for ShowAI to restart automatically, or choose **Restart later** to keep working. **Download and update on next launch** prepares the update for the next normal quit and launch. After an update, ShowAI offers to update the agent plugin as well.

@@ -24,6 +24,11 @@ export async function writeCachedPresentation(
       }
       const html = await output("page.html", value.html);
       const source = await output("page.showai.json", value.source);
+      const selection = value.selection && {
+        blockIds: value.selection.blockIds,
+        html: await output("page.selection.html", value.selection.html),
+        source: await output("page.selection.showai.json", value.selection.source),
+      };
       const fragments: Partial<
         Record<"inline" | "online" | "compact", string>
       > = {};
@@ -31,7 +36,7 @@ export async function writeCachedPresentation(
         if (value[name])
           fragments[name] = await output(`page.${name}.html`, value[name]);
       return {
-        delivery: { html, source, ...fragments },
+        delivery: { html, source, ...fragments, ...(selection ? { selection } : {}) },
       };
     },
     "generated-cache",

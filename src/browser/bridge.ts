@@ -50,6 +50,7 @@ declare global {
   interface Window {
     __SHOWAI_LOCAL__?: {
       token: string;
+      capabilities?: { remoteApprovals: boolean; agentScan: boolean };
       t3Page?: boolean;
       t3Workbench?: boolean;
       codexWorkbench?: CodexWorkbenchConnection;

@@ -1567,11 +1567,11 @@ test("exports stay in the selected project's output subtree and skip archived si
   expect(
     JSON.parse(await readFile(join(out, "showai-site.json"), "utf8")).pages,
   ).toHaveLength(1);
-  const stale = previous.pages.find(
-    (route: { id: string }) => route.id === first.document.id,
-  );
-  if (stale.file !== "index.html")
-    await expect(access(join(out, stale.file))).rejects.toThrow();
+  for (const route of previous.pages) {
+    const bookmark = access(join(out, route.file));
+    if (route.id === first.document.id) await expect(bookmark).resolves.toBeUndefined();
+    else await expect(bookmark).rejects.toMatchObject({ code: "ENOENT" });
+  }
   await expect(
     access(join(out, "sources", `${removed.document.id}.showai.json`)),
   ).rejects.toThrow();
@@ -2628,7 +2628,9 @@ test("versioned CLI and MCP enforce conditional revisions and replay completed r
   ).rejects.toThrow("newer revision");
   await writeFile(
     operations,
-    JSON.stringify([{ type: "page.set", fields: { title: "Read-based edit" } }]),
+    JSON.stringify([
+      { type: "page.set", fields: { title: "Read-based edit" } },
+    ]),
   );
   const readBased = await runHere([
     "pages",
@@ -2684,6 +2686,25 @@ test("versioned CLI and MCP enforce conditional revisions and replay completed r
   const unpack = (value: unknown) =>
     JSON.parse((value as { content: { text: string }[] }).content[0].text);
   try {
+    const tools = (await client.listTools()).tools;
+    for (const name of ["page_apply", "page_save"]) {
+      expect(
+        tools.find((tool) => tool.name === name)?.inputSchema.required,
+      ).toContain("baseRevision");
+      const result = unpack(
+        await client.callTool({
+          name,
+          arguments: {
+            pageId: initial.document.id,
+            baseHash: current.hash,
+            ...(name === "page_save"
+              ? { document: current.document }
+              : { operations: [] }),
+          },
+        }),
+      );
+      expect(result.error.code).toBe("INVALID_ARGUMENTS");
+    }
     const input = {
       pageId: initial.document.id,
       baseHash: current.hash,
@@ -2710,6 +2731,48 @@ test("versioned CLI and MCP enforce conditional revisions and replay completed r
         }),
       ).error.code,
     ).toBe("CONFLICT");
+    const id = initial.document.id;
+    const callPage = async (name: string, args: Record<string, unknown>) =>
+      unpack(
+        await client.callTool({ name, arguments: { pageId: id, ...args } }),
+      );
+    const first = (await callPage("page_read", { rendered: false })).data;
+    const second = await callPage("page_apply", {
+      baseHash: first.hash,
+      operations: [{ type: "page.set", fields: { title: "Intervening edit" } }],
+    });
+    expect(second.ok).toBe(true);
+    expect(second.migration.use.arguments.baseRevision).toBe(first.revision);
+    const middle = (await callPage("page_read", { rendered: false })).data;
+    const restored = await callPage("page_save", {
+      baseHash: middle.hash,
+      document: { ...middle.document, title: first.document.title },
+    });
+    expect(restored.data.hash).toBe(first.hash);
+    expect(restored.data.revision).not.toBe(first.revision);
+    await runHere(
+      ["pages", "read", id, "--rendered", "false"],
+      "another-reader",
+    );
+    const edit = {
+      baseHash: first.hash,
+      document: { ...first.document, title: "After ABA" },
+    };
+    expect((await callPage("page_save", edit)).error.code).toBe("CONFLICT");
+    expect(
+      (await callPage("page_read", { rendered: false })).data.revision,
+    ).toBe(restored.data.revision);
+    expect((await callPage("page_save", edit)).error.code).toBe(
+      "INVALID_ARGUMENTS",
+    );
+    expect(
+      (
+        await callPage("page_save", {
+          ...edit,
+          baseRevision: restored.data.revision,
+        })
+      ).data.title,
+    ).toBe("After ABA");
   } finally {
     await client.close();
   }

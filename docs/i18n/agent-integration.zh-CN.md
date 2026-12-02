@@ -107,7 +107,7 @@ OAuth 提供发现、DCR、S256 PKCE、resource 绑定、过期访问 token、�
 
 一次发多张时，首张照常传参，其余目标按顺序放入同一次调用的 `additionalTargets`。每张卡片都可以有自己的组件和说明。点击卡片与主按钮会前往同一处。Codex 优先在侧栏打开，其次是工作台和 ShowAI App。还有其他去向时，箭头菜单会列出这些选项。Agent 主动跳转时可先调用 `card_navigate`，返回 `unavailable` 时再调 `card_open`。Qoder 的卡片可定位已打开的 ShowAI 侧栏编辑器，`card_open` 可打开新的任务侧栏标签。Cursor IDE 安装 VSIX 后可使用原生工作台和 `.showai-ref` 文件编辑入口。使用浏览器的卡片会提供原页编辑链接。详见[宿主安装与交付指南](../../plugins/showai/README.zh-CN.md#cursorqoder-和-workbuddy)。
 
-`page_present({projectId,pageId,blockIds?})` 捕获一个源版本，返回身份/hash/revision，不修改 Page。HTML/source 始终完整；blockIds 只选择 inline 预览。临时构建失败会清理中间目录。
+`page_present({projectId,pageId,blockIds?})` 捕获一个源版本，返回身份/hash/revision，不修改 Page。传入 `blockIds` 后，聊天预览和 `delivery.selection.html`、`delivery.selection.source` 包含所选块。只分享选区时使用这两个文件。`delivery.html` 和 `delivery.source` 始终包含整页。回执的 `delivery.scopes` 逐项标注 `full-page` 或 `selected-blocks`。HTTP 选区链接只授予访问该选区的权限。临时构建失败会清理中间目录。
 
 本机输出使用 SHOWAI_PRESENTATION_DIR 或预览目录；HTTP 返回过期下载链接。匿名 presentation_source 无法读取私有源。本机呈现 synchronization.state:not_checked，不主动同步；HTTP 返回实际同步回执。page_export 的局部导出则连同源 JSON 都是局部内容。
 

@@ -70,13 +70,9 @@ function presentationFromResult(result) {
     const data = body?.ok === true ? body.data : undefined;
     const delivery = data?.delivery;
     if (delivery === null || typeof delivery !== "object") continue;
-    const source =
-      typeof delivery.inline === "string"
-        ? delivery.inline
-        : typeof delivery.html === "string"
-          ? delivery.html
-          : undefined;
-    if (source === undefined) continue;
+    const partial = delivery.selection || data.display?.blockIds?.length;
+    const source = delivery.inline ?? (partial ? delivery.selection?.html : delivery.html);
+    if (typeof source !== "string") continue;
     return {
       source,
       title: typeof data.title === "string" ? data.title : undefined,

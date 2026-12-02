@@ -1,8 +1,17 @@
 #include "analytic-path-checked.hpp"
 #include "include/analytic-path.h"
 
+#ifdef SHOWAI_ANALYTIC_WALK_COUNTERS
+namespace showai_analytic_internal {
+static WalkWork observed_walks{};
+void reset_walk_work() { observed_walks = {}; }
+WalkWork walk_work() { return observed_walks; }
+}
+#endif
+
 namespace {
 using P = SAInkPoint;
+using showai_analytic_internal::PatchVisitor;
 static double ab(double x) { return x < 0 ? -x : x; }
 static double mn(double a, double b) { return a < b ? a : b; }
 static double mx(double a, double b) { return a > b ? a : b; }
@@ -483,6 +492,8 @@ struct Sink {
   const double *matrix;
   int orientation;
   uint32_t patch_capacity = 0xffffffffu, vertex_capacity = 0xffffffffu;
+  const PatchVisitor *visitor = nullptr;
+  showai_analytic_internal::CommandPoints command_points{};
   P offset(P p) const {
     return {matrix[0] * p.x + matrix[2] * p.y,
             matrix[1] * p.x + matrix[3] * p.y};
@@ -500,7 +511,7 @@ struct Sink {
       error = SA_INK_RANGE;
       return;
     }
-    if ((patches || vertices) &&
+    if ((patches || vertices || visitor) &&
         (counts.patches >= patch_capacity || counts.vertices > vertex_capacity ||
          nv > vertex_capacity - counts.vertices)) {
       error = SA_INK_CAPACITY;
@@ -559,10 +570,18 @@ struct Sink {
         }
         tmp[v++] = z;
       }
+    if (mode == SA_ANALYTIC_QUADRATIC) {
+      tmp[1].k = .5f;
+      tmp[2].k = tmp[2].l = 1;
+    }
     if (patches) {
       patches[counts.patches] = patch;
       for (uint32_t i = 0; i < nv; i++)
         vertices[counts.vertices + i] = tmp[i];
+    }
+    if (visitor) {
+      error = visitor->visit(visitor->context, command_points, patch, tmp);
+      if (error != SA_INK_OK) return;
     }
     counts.patches++;
     counts.vertices += nv;
@@ -737,18 +756,8 @@ struct Sink {
     if (!side)
       return;
     P tri[3] = {a, q, z};
-    SAAnalyticCounts before = counts;
     emit(p, tri, 3, SA_ANALYTIC_QUADRATIC, side > 0 ? -1 : 1, -1, nullptr, ci,
          0, 1);
-    if (patches && counts.patches > before.patches) {
-      SAAnalyticVertex *vtx = vertices + before.vertices;
-      vtx[0].k = 0;
-      vtx[0].l = 0;
-      vtx[1].k = .5;
-      vtx[1].l = 0;
-      vtx[2].k = 1;
-      vtx[2].l = 1;
-    }
   }
 };
 static SAInkStatus walk(const SAInkPathCommand *commands, uint32_t count,
@@ -766,6 +775,7 @@ static SAInkStatus walk(const SAInkPathCommand *commands, uint32_t count,
   if (s)
     m = identity;
   P at = {}, start = {};
+  const double *source_start = nullptr, *source_origin = nullptr;
   bool open = false, has_move = false;
   for (uint32_t i = 0; i <= count; i++) {
     uint32_t op = i < count ? commands[i].operation : SA_INK_MOVE;
@@ -798,6 +808,7 @@ static SAInkStatus walk(const SAInkPathCommand *commands, uint32_t count,
       break;
     const double *v = commands[i].values;
     if (op == SA_INK_MOVE) {
+      source_start = source_origin = v;
       at = start = map(m, {v[0], v[1]});
       if (!fin(at.x) || !fin(at.y) || ab(at.x) > 1e150 || ab(at.y) > 1e150)
         return SA_INK_RANGE;
@@ -808,6 +819,7 @@ static SAInkStatus walk(const SAInkPathCommand *commands, uint32_t count,
     if (op == SA_INK_CLOSE) {
       if (!has_move)
         return SA_INK_INVALID;
+      source_start = source_origin;
       continue;
     }
     if (!open) {
@@ -815,6 +827,9 @@ static SAInkStatus walk(const SAInkPathCommand *commands, uint32_t count,
         return SA_INK_INVALID;
       open = true;
     }
+    if (s && s->visitor)
+      s->command_points = {{source_start[0], source_start[1]},
+                           {source_origin[0], source_origin[1]}};
     P p[4], quad = {};
     p[0] = at;
     if (op == SA_INK_LINE) {
@@ -847,6 +862,7 @@ static SAInkStatus walk(const SAInkPathCommand *commands, uint32_t count,
             : op == SA_INK_QUAD ? quad_winding(at, quad, p[3], x, y, *boundary)
                                 : curve_winding(p, x, y, *boundary);
     at = p[3];
+    source_start = v + (op - SA_INK_LINE) * 2;
     if (s && s->error != SA_INK_OK)
       return s->error;
   }
@@ -863,6 +879,24 @@ static bool overlap(const void *a, uint64_t an, const void *b, uint64_t bn) {
     return false;
   uintptr_t x = (uintptr_t)a, y = (uintptr_t)b;
   return x <= y ? y - x < an : x - y < bn;
+}
+static SAInkStatus count_path(const SAInkPathCommand *c, uint32_t n, const double *m,
+                              const SAAnalyticBudget *b, SAAnalyticCounts *out,
+                              const PatchVisitor *visitor) {
+  if (!out || !budget_valid(b, n) || !affine_valid(m) ||
+      overlap(out, sizeof(*out), c, (uint64_t)n * sizeof(*c)) ||
+      overlap(out, sizeof(*out), m, 48) ||
+      overlap(out, sizeof(*out), b, sizeof(*b)))
+    return SA_INK_INVALID;
+  Sink s = {b, nullptr, nullptr, {}, SA_INK_OK, m, affine_orientation(m)};
+  s.visitor = visitor;
+#ifdef SHOWAI_ANALYTIC_WALK_COUNTERS
+  ++showai_analytic_internal::observed_walks.counts;
+#endif
+  auto status = walk(c, n, m, &s, 0, 0, nullptr, nullptr);
+  if (status == SA_INK_OK)
+    *out = s.counts;
+  return status;
 }
 static void hit(int w, bool boundary, uint32_t fill, SAAnalyticHit *out) {
   *out = {w, (uint32_t)(fill == SA_ANALYTIC_EVENODD ? (w % 2 != 0) : (w != 0)),
@@ -901,15 +935,13 @@ static int triangle(const SAAnalyticVertex *a, double x, double y, double *bary,
 }
 }
 namespace showai_analytic_internal {
-#ifdef SHOWAI_ANALYTIC_WALK_COUNTERS
-static WalkWork observed_walks{};
-void reset_walk_work() { observed_walks = {}; }
-WalkWork walk_work() { return observed_walks; }
-#endif
 CheckedEmissionPlan::CheckedEmissionPlan(const SAInkPathCommand *c, uint32_t n,
     const double *m, const SAAnalyticBudget *b)
+    : CheckedEmissionPlan(c, n, m, b, nullptr) {}
+CheckedEmissionPlan::CheckedEmissionPlan(const SAInkPathCommand *c, uint32_t n,
+    const double *m, const SAAnalyticBudget *b, const PatchVisitor *visitor)
     : commands_(c), count_(n), original_matrix_(m), original_budget_(b),
-      status_(sa_analytic_path_counts(c, n, m, b, &required_)) {
+      status_(count_path(c, n, m, b, &required_, visitor)) {
   if (status_ != SA_INK_OK) return;
   for (uint32_t i = 0; i < 6; ++i) matrix_[i] = m[i];
   budget_ = *b;
@@ -932,8 +964,13 @@ SAInkStatus CheckedEmissionPlan::emit(SAAnalyticPatch *p, uint32_t pc,
       overlap(out, sizeof(*out), original_matrix_, 48) ||
       overlap(out, sizeof(*out), original_budget_, sizeof(budget_)))
     return SA_INK_INVALID;
+  return emit_to(p, pc, v, vc, *out, nullptr);
+}
+SAInkStatus CheckedEmissionPlan::emit_to(SAAnalyticPatch *p, uint32_t pc,
+    SAAnalyticVertex *v, uint32_t vc, SAAnalyticCounts &out, const PatchVisitor *visitor) const {
+  if (status_ != SA_INK_OK) return status_;
   Sink s = {&budget_, p, v, {}, SA_INK_OK, matrix_,
-            affine_orientation(matrix_), pc, vc};
+            affine_orientation(matrix_), pc, vc, visitor};
 #ifdef SHOWAI_ANALYTIC_WALK_COUNTERS
   ++observed_walks.emissions;
 #endif
@@ -942,7 +979,7 @@ SAInkStatus CheckedEmissionPlan::emit(SAAnalyticPatch *p, uint32_t pc,
   if (s.counts.patches != required_.patches || s.counts.vertices != required_.vertices ||
       s.counts.ray_patches != required_.ray_patches || s.counts.reserved != required_.reserved)
     return SA_INK_INVALID;
-  *out = s.counts;
+  out = s.counts;
   return SA_INK_OK;
 }
 }
@@ -953,19 +990,7 @@ uint32_t sa_analytic_sizeof_vertex() { return sizeof(SAAnalyticVertex); }
 SAInkStatus sa_analytic_path_counts(const SAInkPathCommand *c, uint32_t n,
                                     const double *m, const SAAnalyticBudget *b,
                                     SAAnalyticCounts *out) {
-  if (!out || !budget_valid(b, n) || !affine_valid(m) ||
-      overlap(out, sizeof(*out), c, (uint64_t)n * sizeof(*c)) ||
-      overlap(out, sizeof(*out), m, 48) ||
-      overlap(out, sizeof(*out), b, sizeof(*b)))
-    return SA_INK_INVALID;
-  Sink s = {b, nullptr, nullptr, {}, SA_INK_OK, m, affine_orientation(m)};
-#ifdef SHOWAI_ANALYTIC_WALK_COUNTERS
-  ++showai_analytic_internal::observed_walks.counts;
-#endif
-  auto status = walk(c, n, m, &s, 0, 0, nullptr, nullptr);
-  if (status == SA_INK_OK)
-    *out = s.counts;
-  return status;
+  return count_path(c, n, m, b, out, nullptr);
 }
 SAInkStatus sa_analytic_path_build(const SAInkPathCommand *c, uint32_t n,
                                    const double *m, const SAAnalyticBudget *b,

@@ -77,7 +77,7 @@ export async function readCodexPageCards(service: AgentService, targets: CodexCa
     }
     const card: PageCard = { ...target, title: page.document.title, breadcrumb: page.breadcrumb };
     if (target.blockId) {
-      page.outline ??= structuredContent(page.document).outline;
+      page.outline ??= structuredContent(page.document, { markdown: false }).outline;
       const block = page.outline.find(item => item.id === target.blockId);
       if (!block) throw new Error("This block is no longer in the saved ShowAI Page: " + target.blockId);
       card.blockTitle = block.title.slice(0, 120) || block.kind || block.type;

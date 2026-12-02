@@ -1,8 +1,10 @@
 #include "../include/coverage-kernel.h"
+#include "../analytic-path-checked.hpp"
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <new>
 #include <vector>
 
@@ -18,7 +20,14 @@ int main(int argc,char**argv) {
  std::memset(state,0,stateBytes);
  SACoverageBudget budget{5000000,100000000,4194304,4194304,{256,256,.02,100000,100000,1000000,333333,16,0}};
  if(sa_coverage_initialize(state,stateBytes,1,arena,arenaBytes,&budget))return 4;
+#ifdef SHOWAI_ANALYTIC_WALK_COUNTERS
+ showai_analytic_internal::reset_walk_work();
+#endif
  SACoverageReceipt receipt{};const uint32_t status=sa_coverage_prepare(state,commands.data(),count,81,&receipt);
+#ifdef SHOWAI_ANALYTIC_WALK_COUNTERS
+ const auto work=showai_analytic_internal::walk_work();
+ std::cout<<"counts="<<work.counts<<" emissions="<<work.emissions<<'\n';
+#endif
  SACoverageDiagnostics diagnostics{};if(sa_coverage_diagnostics(state,&diagnostics))return 5;
  std::ofstream output(argv[2],std::ios::binary);uint32_t header[2]={status,diagnostics.last_reason};
  output.write(reinterpret_cast<const char*>(header),sizeof header);

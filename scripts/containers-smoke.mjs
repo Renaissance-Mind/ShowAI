@@ -1140,6 +1140,8 @@ try {
     );
     await reader.emulateMedia({ media: "print" });
     await reader.locator(".board-drawing").waitFor();
+    assert.equal(await reader.locator(".surface-toolbar:visible").count(), 0);
+    assert.equal(await reader.getByLabel("区域与视图", { exact: true }).filter({ visible: true }).count(), 0);
     const printGeometry = await reader
       .locator(".board-drawing rect")
       .first()

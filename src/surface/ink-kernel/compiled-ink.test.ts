@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, readFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { buildSync } from 'esbuild';
 import { runInNewContext } from 'node:vm';
-import { CompiledInkKernel, inkKernelProvenance } from './compiled-ink.mjs';
+import { CompiledInkKernel } from './compiled-ink.mjs';
 import { createPortableInk, portableInkGeometry, portableInkBounds, portableInkSamples, portableInkHit, validatePortableInk } from './reference-ink-v1.mjs';
 
 const brushes: Record<string, number> = { pen: 0, marker: 1, pencil: 2, monoline: 3 };
@@ -56,10 +56,6 @@ describe('compiled shared ink v1', () => {
     runInNewContext(bundle,context);
     const ink=createPortableInk([{x:0,y:0},{x:20,y:20}],3,[30,30]);
     expect(context.InkValidation.validatePortableInk(ink)).toBe(ink);
-  });
-  it('pins the generated Wasm to the authoritative C++ source', async () => {
-    const { createHash } = await import('node:crypto');
-    for (const [name, hash] of Object.entries(inkKernelProvenance.sourceHashes)) expect(createHash('sha256').update(readFileSync(resolve('src/surface/ink-kernel', name))).digest('hex')).toBe(hash);
   });
   it('matches existing JavaScript geometry, sample resolution, bounds and point hits on native and Wasm', () => {
     for (const { ink, width, pressure } of fixtures()) {

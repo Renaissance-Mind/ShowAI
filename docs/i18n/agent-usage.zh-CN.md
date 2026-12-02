@@ -200,7 +200,11 @@ showai guide catalog --json
 
 只有 `import` 和 `datasets transform` 支持 `--dry-run`。CLI 会在打开内容库之前拒绝未知选项和当前命令不支持的选项。使用 `--json` 时，这些错误也按上述 JSON 格式返回。
 
+用 `showai import PATH --project PROJECT --dry-run --json` 预览文件转换提示。导入回执的 `plan.warnings` 也保留这些提示。Notion 同名记录按导出页面 ID 或可核对的属性关联详情页。无法确定对应关系时，记录保留原数据，详情页仍可单独打开。Word 公式可作为行内或独立公式继续编辑。无法转换的 Office Math 保留为 XML，提示中会标明来源位置。
+
 ## 项目与页面
+
+用 `pages read --detail outline` 查看块 ID 和绑定数据集的身份、版本。页面源与绑定数据合计超过 256 KiB 时，默认结构化读取返回大纲。指定块或传 `--detail full` 可读取具体值。Markdown 读回保留编号、嵌套列表和手动换行。
 
 用户指定的项目优先。`projects list` 是只读发现；`projects current` 会解析或创建宿主目录所属项目，不能用它代替只读查找。`--source-directory` 明确提供宿主目录；否则使用最近 Git 根目录或当前目录。路径会解析到真实绝对位置。
 
@@ -213,6 +217,10 @@ showai pages diff PAGE --project PROJECT --since PREVIOUS_HASH --json
 showai pages apply PAGE --project PROJECT --input operations.json --base-hash CURRENT_HASH --base-revision CURRENT_REVISION --json
 showai pages save PAGE --project PROJECT --input revised.showai.json --base-hash CURRENT_HASH --base-revision CURRENT_REVISION --json
 ```
+
+在版本库中，`page_apply` 和 `page_save` 的 `baseHash`、`baseRevision` 取自同一次页面读取。旧文件库只需哈希。本机 stdio 兼容旧调用时，仅当当前连接成功执行过 `page_read`，且该页的哈希只对应一个已读版本，才会补齐 revision。HTTP 客户端显式传两项。CLI 可以按 `--base-hash` 从已保留的读取记录补齐 `--base-revision`。
+
+托管 HTTP 写入返回 `synchronization.state` 为 `synced` 时，回执的 `pageId`、`hash` 和 `revision` 可以直接用于下一次编辑。桌面与 Agent 修改同一字段时，`openUrl` 打开保留 Agent 修改的副本。`retainedSyncConflicts` 中的 `originalOpenUrl` 打开原页，`variants` 列出两份副本。桌面在网关本地保存后、上传前提交的冲突也会列出。`source` 和 `full` 都包含回执 ID 对应的最终页面正文。
 
 先完整读取，保留稳定节点 ID，再修改。pages diff --since 仅支持仍保留的读取/草稿基线；缺失时返回 MISSING_BASELINE，不提供旧页面历史浏览或版本恢复。冲突时比较双方内容；不要给旧全文替换请求换一个新 hash 强行提交。JSON 输入路径 `-` 表示标准输入。页面写入锁定自定义组件的精确版本与指纹。
 
@@ -293,11 +301,13 @@ showai publish verify --project PROJECT --url MANIFEST_URL --json
 showai publish list --limit 20 --json
 ```
 
-整页默认 spatial；`--presentation reading` 按阅读顺序呈现 Board。`--blocks` 指页面节点实例及后代，局部导出的 HTML 与伴随源 JSON 都是局部内容，不能拿来覆盖整页；整站拒绝局部选择。`page_present` 则始终提供完整 HTML/source，blockIds 只控制聊天预览。在由模型自己写 HTML 的宿主（`SHOWAI_HOST_DISPLAY=model-html`，例如 Claude Code）中，`page_present` 与 `render_document` 另外返回 `conversation`：`mode: "compact"` 带 `fragment`，原样交给宿主的 HTML 工具；`too-large` 表示整页超限，应带一到三个关键块的 `blockIds` 再调用；`unavailable` 表示运行时没有 CDN 阅读器。
+整页默认 spatial；`--presentation reading` 按阅读顺序呈现 Board。`--blocks` 指页面节点实例及后代，局部导出的 HTML 与伴随源 JSON 都是局部内容，不能拿来覆盖整页；整站拒绝局部选择。使用 `page_present` 展示已保存页面。传入 `blockIds` 后，聊天预览和 `delivery.selection.html`、`delivery.selection.source` 包含所选块。只分享选区时使用这两个文件。`delivery.html` 和 `delivery.source` 始终包含整页。在由模型自己写 HTML 的宿主（`SHOWAI_HOST_DISPLAY=model-html`，例如 Claude Code）中，`page_present` 与 `render_document` 另外返回 `conversation`：`mode: "compact"` 带 `fragment`，原样交给宿主的 HTML 工具；`too-large` 表示整页超限，应带一到三个关键块的 `blockIds` 再调用；`unavailable` 表示运行时没有 CDN 阅读器。
 
 内嵌组件与图片支持离线阅读。inline 最终 UTF-8 上限为 1,000,000 字节，会先无损压缩；超限时选择能独立理解的节点并保留完整页面。旧输出需要 `--overwrite`。导出禁止覆盖项目源与共享目录；项目的 exports 子目录可以使用。
 
 远程组件模式需要已验证的精确网址和网络。prepare 只生成文件；上传由选定托管流程执行。verify 实际获取并校验清单、字节与指纹后登记发布；register 是同等校验的别名。它们不自动发布网站。
+
+每个已发布页面都有稳定的 `<pageId>.html` 书签。ID 为 `index` 的页面使用 `pages/<pageId>.html`。`showai-site.json` 的 `homePageId` 记录 `index.html` 对应的页面。覆盖旧站时继续使用已发布的首页。首页被删除、归档或移出发布范围后，导出列表中的第一页成为首页。指定单页导出时，该页成为首页。移除最后一页后重新发布整个项目，旧页面地址会清理，首页显示暂无已发布页面。
 
 在工作台选择「导出网站 → 联网网站」时，版本号和指纹都匹配的组件会引用已验证的发布地址，其余组件随使用它们的页面打包。通过 CLI 或 MCP 显式选择远程组件时，每个组件都需要已验证的发布版本。
 

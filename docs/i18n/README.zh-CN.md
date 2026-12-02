@@ -1,14 +1,14 @@
 ![ShowAI — 可进化的人机交互界面](showai-banner.zh-CN.svg)
 
 <p align="center">
-  <a href="https://github.com/Renaissance-Mind/ShowAI/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS-2563EB?style=flat&amp;labelColor=30343B" alt="下载 macOS 版"></a>
+  <a href="https://github.com/Renaissance-Mind/ShowAI/releases/latest"><img src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-macOS%20%7C%20Windows-2563EB?style=flat&amp;labelColor=30343B" alt="下载 macOS 或 Windows 版"></a>
   <a href="https://showai.renaissancemind.ai/"><img src="https://img.shields.io/badge/Website-ShowAI-2563EB?style=flat&amp;labelColor=30343B" alt="ShowAI 官网"></a>
   <a href="../../LICENSE"><img src="https://img.shields.io/badge/License-MIT-22A06B?style=flat&amp;labelColor=30343B" alt="MIT 许可证"></a>
 </p>
 
 **语言:** [English](../../README.md) | 简体中文
 
-[⬇ 下载 macOS 版](https://github.com/Renaissance-Mind/ShowAI/releases/latest) · [官网](https://showai.renaissancemind.ai/) · [快速上手](quick-start.zh-CN.md) · [文档](index.zh-CN.md)
+[⬇ 下载 ShowAI](https://github.com/Renaissance-Mind/ShowAI/releases/latest) · [官网](https://showai.renaissancemind.ai/) · [快速上手](quick-start.zh-CN.md) · [文档](index.zh-CN.md)
 
 **可进化的人机交互界面。** Agent 的回答不再只是一段文字，而是一个可以交互、可以归档、在使用中不断进化的界面。
 
@@ -26,9 +26,9 @@ https://github.com/user-attachments/assets/375d6ff3-fe3e-47c2-b6a4-d69df1b86b20
 
 ShowAI 在你已经在用的 Agent 里工作：装上插件后，Agent 就能把回答做成界面；ShowAI App 负责保存、打开和继续编辑这些界面。
 
-桌面版需要 Apple Silicon Mac 和 macOS 13 或更高版本。可以连接受支持的宿主，也可以使用带模型 API Key 的内置 Agent。使用 Windows 或 Linux 时，运行[浏览器版](#从源码构建)。
+桌面版支持 Windows x64，以及运行 macOS 13 或更高版本的 Apple Silicon Mac。可以连接受支持的宿主，也可以使用带模型 API Key 的内置 Agent。使用 Linux 时，运行[浏览器版](#从源码构建)。
 
-1. **下载 ShowAI** — 下载[最新版本](https://github.com/Renaissance-Mind/ShowAI/releases/latest)，打开 DMG，把 ShowAI 拖进「应用程序」。当前版本尚未经过 Apple 公证；macOS 阻止首次打开时，见[首次打开](quick-start.zh-CN.md#1-安装-showai)。
+1. **下载 ShowAI** — 从[最新发行版](https://github.com/Renaissance-Mind/ShowAI/releases/latest)选择安装包。Windows x64 用户运行以 `-x64-setup.exe` 结尾的安装程序。Mac 用户打开 DMG，把 ShowAI 拖进「应用程序」。macOS 阻止首次打开时，见[首次打开](quick-start.zh-CN.md#1-安装-showai)。
 2. **连接你的 Agent** — 在 ShowAI「设置 → Agent 插件」选择宿主，按提示安装或导入插件，再新开会话。
 3. **让 Agent 做第一个界面** — 在新对话中粘贴示例提示词：
 

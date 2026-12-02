@@ -145,7 +145,7 @@ See [runtime setup](skills/use-showai/references/runtime.md). Updating the plugi
 
 ## Presentation
 
-page_present returns complete offline HTML/source plus a conversation preview. The preview uses a local reader when it fits; a published reader can supply an online fallback. delivery.compact and delivery.online use the pinned published reader. SHOWAI_READER_CDN=off keeps reader delivery offline.
+`page_present` returns complete offline HTML and source plus a conversation preview. With `blockIds`, share `delivery.selection.html` or `delivery.selection.source` for just those blocks. The preview uses a local reader when it fits; a published reader can supply an online fallback. delivery.compact and delivery.online use the pinned published reader. SHOWAI_READER_CDN=off keeps reader delivery offline.
 
 Follow the distribution’s bound host adapter for display. The shared workflows do not select another host’s presentation syntax. Runtime-owned paths and HTTP preview URLs are snapshots, while the saved project remains editable. See [conversation display](skills/use-showai/references/host-display.md).
 

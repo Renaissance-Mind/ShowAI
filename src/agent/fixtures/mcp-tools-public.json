@@ -249,9 +249,9 @@
         }
       ],
       "ui": {
-        "resourceUri": "ui://showai/reader-v5.html"
+        "resourceUri": "ui://showai/reader-v6.html"
       },
-      "openai/outputTemplate": "ui://showai/reader-v5.html",
+      "openai/outputTemplate": "ui://showai/reader-v6.html",
       "openai/toolInvocation/invoking": "正在生成 ShowAI 页面",
       "openai/toolInvocation/invoked": "ShowAI 页面已就绪"
     }

@@ -31,6 +31,7 @@ export interface QuickJumpSource<C, D = unknown> {
   search: (
     query: string,
     context: C,
+    request?: { shown: ReadonlySet<string>; signal: AbortSignal },
   ) => readonly QuickJumpItem<D>[] | Promise<readonly QuickJumpItem<D>[]>;
   run: (item: QuickJumpItem<D>, context: C) => void | Promise<unknown>;
   limit?: number;
@@ -144,29 +145,37 @@ export class QuickJumpRegistry<C> {
     report: (groups: QuickJumpGroup[]) => void,
     fail: (error: unknown) => void,
   ): () => void {
-    let active = true;
+    const controller = new AbortController();
     const sources = this.sources;
     const ranked = new Map<string, QuickJumpRow[]>();
     const publish = () => report(groupRows(sources, ranked, context));
     for (const source of sources) {
-      const found = source.search(query, context);
+      const request = source.matched
+        ? {
+            signal: controller.signal,
+            shown: new Set(
+              flattenGroups(groupRows(sources, ranked, context))
+                .map(({ item }) => item.identity)
+                .filter((id) => id !== undefined),
+            ),
+          }
+        : undefined;
+      const found = source.search(query, context, request);
       if (found instanceof Promise)
         found.then(
           (items) => {
-            if (!active) return;
+            if (controller.signal.aborted) return;
             ranked.set(source.id, rankSource(source, query, items));
             publish();
           },
           (error) => {
-            if (active) fail(error);
+            if (!controller.signal.aborted) fail(error);
           },
         );
       else ranked.set(source.id, rankSource(source, query, found));
     }
     publish();
-    return () => {
-      active = false;
-    };
+    return () => controller.abort();
   }
 
   run(row: QuickJumpRow, context: C): void | Promise<unknown> {

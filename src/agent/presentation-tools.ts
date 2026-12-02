@@ -27,6 +27,8 @@ import {
   inlineReader,
   SHOW_COMPONENT_LIMIT,
   SHOW_DELIVERIES,
+  type PresentationFiles,
+  type SelectionFiles,
 } from "./presentation";
 import {
   mcpReaderHtml,
@@ -48,13 +50,16 @@ import type { PageOperation } from "../core/model";
 import { withLocalResources } from "../core/local-resources";
 import { registerMcpAppResourceDelivery } from "./mcp-app-resources";
 
+export type { PresentationFiles } from "./presentation";
 export type Presentation = Awaited<ReturnType<typeof renderPresentation>>;
-export type PresentationFiles = Omit<Presentation, "document">;
 export interface PresentationDelivery {
   artifactId?: string;
   html?: string;
   inline?: string;
+  online?: string;
+  compact?: string;
   source?: string;
+  selection?: SelectionFiles;
   expiresAt?: string;
 }
 export const noAuth = [{ type: "noauth" }];
@@ -100,25 +105,26 @@ export function conversationHandoff(
   cdnReader: boolean,
 ) {
   const saved = tool === "page_present";
+  const file = saved && blockIds ? "delivery.selection.html for these blocks" : saved ? "openUrl for the whole Page" : "the html file";
   if (!display || HOST_DISPLAYS[display] !== "compact") return undefined;
   if (!cdnReader)
     return {
       mode: "unavailable",
-      next: `This runtime has no CDN reader, so the page cannot be shown in the conversation. Give the person ${saved ? "openUrl" : "the html file"} and say that the inline view is unavailable.`,
+      next: `This runtime has no CDN reader, so the page cannot be shown in the conversation. Give the person ${file} and say that the inline view is unavailable.`,
     };
   const bytes = compact ? Buffer.byteLength(compact) : undefined;
   if (compact && bytes! <= COMPACT_BYTES)
     return {
       mode: "compact",
       fragment: compact,
-      next: `Pass fragment unchanged to the host's model-written HTML visualization tool now; the person has not seen the page until it is shown.${saved ? " Then give openUrl for the saved Page." : ""}`,
+      next: `Pass fragment unchanged to the host's model-written HTML visualization tool now; the person has not seen the page until it is shown.${saved && blockIds ? " Share delivery.selection.html if a file is requested." : saved ? " Then give openUrl for the saved Page." : ""}`,
     };
   return {
     mode: "too-large",
     ...(bytes ? { bytes } : {}),
     limit: COMPACT_BYTES,
     next: blockIds
-      ? `These blocks are still too large to show in the conversation. Call ${tool} again with fewer blockIds, or give the person ${saved ? "openUrl" : "the html file"}.`
+      ? `These blocks are still too large to show in the conversation. Call ${tool} again with fewer blockIds, or give the person ${file}.`
       : `The whole ${saved ? "page" : "document"} is too large to show in the conversation. Call ${tool} again with blockIds for the one to three blocks the person most needs to see${saved ? ' (page_read detail:"outline" lists them)' : ""}, show that fragment, and give ${saved ? "openUrl" : "the html file"} for the whole ${saved ? "page" : "document"}.`,
   };
 }
@@ -129,19 +135,19 @@ export function withConversation(
 }
 const KEPT_FRAGMENTS = 20;
 
-export async function t3HtmlPreview(inline: string | undefined, directory?: string, readerHtml?: string) {
+export async function t3HtmlPreview(inline: string | undefined, directory?: string, readerHtml?: string, file = "the full HTML file") {
   if (readerHtml && directory) inline = toInlineFragment(readerHtml, undefined, "t3-html");
   if (!inline)
-    return { mode: "unavailable" as const, next: "Select fewer blocks or deliver the full HTML file." };
+    return { mode: "unavailable" as const, next: `Select fewer blocks or deliver ${file}.` };
   const screenUnit = readerHtml ? '<script>document.documentElement.style.setProperty("--showai-screen-unit",screen.availHeight/100+"px")</script>' : "";
   const html = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + screenUnit + '</head><body>' + inline + '</body></html>';
   const bytes = Buffer.byteLength(html);
   if (bytes > 25 * 1024 * 1024)
-    return { mode: "too-large" as const, next: "Select fewer blocks or deliver the complete HTML file." };
+    return { mode: "too-large" as const, next: `Select fewer blocks or deliver ${file}.` };
   const next = "Pass the same path or html to T3 Code html_preview, then html_render once with the measured contentHeight (80 to 2000).";
   if (!directory) {
     if (bytes > COMPACT_BYTES)
-      return { mode: "too-large" as const, next: "Use the attached MCP App, select fewer blocks, or deliver the full HTML link." };
+      return { mode: "too-large" as const, next: `Use the attached MCP App, select fewer blocks, or deliver ${file}.` };
     return { mode: "t3-html" as const, html, next };
   }
   const previews = join(directory, "t3-html");
@@ -303,6 +309,7 @@ export function registerPresentationTools(
   };
   for (const [name, uri] of [
     ["showai-reader", readerResourceUri],
+    ["showai-reader-v5", "ui://showai/reader-v5.html"],
     ["showai-reader-v4", "ui://showai/reader-v4.html"],
     ["showai-reader-legacy", "ui://showai/reader-v3.html"],
   ]) server.registerResource(

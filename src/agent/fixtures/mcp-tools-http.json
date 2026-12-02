@@ -1188,7 +1188,7 @@
   },
   {
     "name": "page_read",
-    "description": "Read Page JSON/image/html; capture and inspection follow the installed use-showai Skill.",
+    "description": "Read Page JSON/image/html. Structured outlines return binding identities and versions. Use blockIds or detail:\"full\" for bound rows. Capture and inspection follow the installed use-showai Skill.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1770,7 +1770,7 @@
   },
   {
     "name": "page_save",
-    "description": "Save a page with its read baseHash/baseRevision. Custom components must already be saved in this project; compiled component and external publication imports are unavailable.",
+    "description": "Save the full Page with baseHash and baseRevision from the same read (file libraries need only baseHash). Use the returned pageId/hash/revision. response:\"source\" adds the document. Custom components must already be saved in this project; compiled component and external publication imports are unavailable.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1801,7 +1801,8 @@
           "minLength": 1
         },
         "baseRevision": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "response": {
           "default": "receipt",
@@ -1822,6 +1823,7 @@
         "pageId",
         "document",
         "baseHash",
+        "baseRevision",
         "projectId"
       ],
       "$schema": "http://json-schema.org/draft-07/schema#",
@@ -1849,7 +1851,7 @@
   },
   {
     "name": "page_apply",
-    "description": "Apply operations by stable block id with the Page's baseHash. Insert components with {type:\"component.insert\",kind,data,parentId?,afterId?}, change their data with {type:\"component.props.set\",blockId,props} and switch a custom component to another revision with {type:\"component.ref.set\",blockId,version,integrity,componentId?} (keeps id and props). Comment with {type:\"comment\",text,blockId?,quote?} or {type:\"comment\",threadId,text?,resolved?}; page_read returns open comments. Other operations: the installed use-showai authoring reference. Replies with a receipt whose changedBlocks.added lists new block ids; response:\"source\" adds the document.",
+    "description": "Edit by stable block ID with baseHash and baseRevision from the same read (file libraries need only baseHash). Insert with {type:\"component.insert\",kind,data,parentId?,afterId?}, edit with {type:\"component.props.set\",blockId,props} or switch versions with {type:\"component.ref.set\",blockId,version,integrity,componentId?} (keeps ID and props). Comment with {type:\"comment\",text,blockId?,quote?} or {type:\"comment\",threadId,text?,resolved?}. See the use-showai authoring reference. Use the returned pageId/hash/revision. changedBlocks.added lists new IDs. response:\"source\" adds the document.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -1873,7 +1875,8 @@
           "minLength": 1
         },
         "baseRevision": {
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "operations": {
           "maxItems": 1000,
@@ -1913,6 +1916,7 @@
       "required": [
         "pageId",
         "baseHash",
+        "baseRevision",
         "operations",
         "projectId"
       ],
@@ -3202,7 +3206,7 @@
   },
   {
     "name": "page_present",
-    "description": "Present a saved Page, or selected blocks inline, and return host delivery references. display.reader is the inline preview's reader; readerReason says why it loads from the CDN. externalSnapshots lists embedded data from files outside the library; get the person's agreement before sharing those files.",
+    "description": "Present a saved Page. delivery.html and delivery.source always contain the full Page. With blockIds the inline preview shows the selected blocks; use delivery.selection.html or delivery.selection.source to share only them. display.reader identifies the preview reader. externalSnapshots lists embedded external data; get the person's agreement before sharing those files.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -3245,9 +3249,9 @@
     },
     "_meta": {
       "ui": {
-        "resourceUri": "ui://showai/reader-v5.html"
+        "resourceUri": "ui://showai/reader-v6.html"
       },
-      "openai/outputTemplate": "ui://showai/reader-v5.html",
+      "openai/outputTemplate": "ui://showai/reader-v6.html",
       "openai/toolInvocation/invoking": "正在生成 ShowAI 页面",
       "openai/toolInvocation/invoked": "ShowAI 页面已就绪",
       "securitySchemes": [
@@ -3510,9 +3514,9 @@
         }
       ],
       "ui": {
-        "resourceUri": "ui://showai/reader-v5.html"
+        "resourceUri": "ui://showai/reader-v6.html"
       },
-      "openai/outputTemplate": "ui://showai/reader-v5.html",
+      "openai/outputTemplate": "ui://showai/reader-v6.html",
       "openai/toolInvocation/invoking": "正在生成 ShowAI 页面",
       "openai/toolInvocation/invoked": "ShowAI 页面已就绪"
     }

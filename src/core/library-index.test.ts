@@ -172,6 +172,17 @@ describe("rebuildable current content index", () => {
     }
   });
 
+  it("returns the best block of a page and falls back to a title-only match", async () => {
+    const search = { query: "evidence", kind: "page" } as const;
+    const blocks = await index.search(search);
+    expect(blocks.items.length).toBeGreaterThan(1);
+    expect(await index.search({ ...search, distinctPages: true })).toMatchObject({
+      total: 1, nextCursor: null, items: [blocks.items[0]],
+    });
+    expect(await index.search({ query: "实验报告", kind: "page", distinctPages: true }))
+      .toMatchObject({ total: 1, items: [{ path, blockId: null }] });
+  });
+
   it("updates current body searches and rebuilds identical results", async () => {
     await index.synchronize();
     const document = JSON.parse(source.toString()).document;

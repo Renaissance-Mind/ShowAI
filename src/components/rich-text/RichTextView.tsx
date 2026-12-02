@@ -4,7 +4,8 @@ import { ImageContent } from "./ImageContent";
 import { HighlightedCode } from "./HighlightedCode";
 import { normalizeContentTree } from "../../document/rich-text.mjs";
 import { richTextStyle } from "../../document/rich-text.mjs";
-import { createElement, type CSSProperties, type ReactNode } from "react";
+import { createElement, useRef, type CSSProperties, type ReactNode } from "react";
+import { setFindTarget, useFindTarget } from "./find-disclosure";
 import type { JSONContent } from "@tiptap/core";
 import { mathHtml } from "../../document/markdown-math.mjs";
 import { noteProps } from "../blocks/NoteText";
@@ -141,12 +142,21 @@ function ReadingToggle({
     block: id ?? null,
     accept: (value) => typeof value === "boolean",
   });
+  const ref = useRef<HTMLDetailsElement>(null);
+  const target = useFindTarget(ref);
+  const found = target && ref.current?.querySelector(":scope > .portable-toggle-body")?.contains(target);
   return (
     <details
       {...props}
+      ref={ref}
       className="portable-toggle"
-      open={expanded}
-      onToggle={(event) => setExpanded(event.currentTarget.open)}
+      open={expanded || !!found}
+      onToggle={(event) => {
+        const open = event.currentTarget.open;
+        if (found && open) return;
+        if (found) setFindTarget(null);
+        if (expanded !== open) setExpanded(open);
+      }}
     >
       {children}
     </details>

@@ -1290,7 +1290,7 @@
                       "content": [
                         {
                           "type": "text",
-                          "text": "macOS arm64 DMG/ZIP; Windows x64 NSIS build configuration"
+                          "text": "macOS arm64 DMG and ZIP, Windows x64 NSIS installer"
                         }
                       ],
                       "attrs": {
@@ -2037,7 +2037,7 @@
                           "content": [
                             {
                               "type": "text",
-                              "text": "Native macOS arm64 installation package"
+                              "text": "Native installers for macOS arm64 and Windows x64"
                             }
                           ],
                           "attrs": {

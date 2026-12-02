@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { openLibrary } from "../core/open-library";
 import { syncManager } from "../sync/manager";
 import type { SyncProject } from "../sync/protocol";
+import type { RetainedPageCopy } from "../sync/conflict-retention";
 import { AuthorizationError, upstream, type ProjectGrant } from "./mcp-auth";
 import { AgentService } from "./service";
 import { atomicLibraryFile, readLibraryBytes } from "../core/library-files";
@@ -148,6 +149,7 @@ export class RemoteWorkspaces {
       afterSynchronization?: (
         value: T,
         context: RemoteWorkspaceContext,
+        retained: RetainedPageCopy[],
       ) => Promise<T>;
     } = {},
   ) {
@@ -194,7 +196,7 @@ export class RemoteWorkspaces {
           )!;
         }
         const pendingPath = join(root, "local", "mcp-pending-sync.json");
-        const drain = async () => {
+        const drain = async (retained?: RetainedPageCopy[]) => {
           const bytes = await readLibraryBytes(root, pendingPath);
           const pending = bytes
             ? (JSON.parse(bytes.toString()) as {
@@ -214,11 +216,13 @@ export class RemoteWorkspaces {
                 "access_denied",
                 403,
               );
-            const after = (await manager.run(item.projectId)).projects.find(
+            const run = await manager.runWithRetainedPages(item.projectId);
+            const after = run.status.projects.find(
               (p) => p.projectId === item.projectId,
             );
             await manager.stop();
             if (after?.status !== "synced") return false;
+            retained?.push(...run.retained);
             pending.shift();
             await atomicLibraryFile(
               root,
@@ -267,8 +271,9 @@ export class RemoteWorkspaces {
           projectMap,
         };
         let value = await operation(context);
+        const retained: RetainedPageCopy[] = [];
         if (write && options.synchronizeWrites !== false) {
-          await drain();
+          await drain(retained);
         }
         const status = await manager.status();
         const synchronizations = ids.map((remoteId) => {
@@ -286,7 +291,7 @@ export class RemoteWorkspaces {
           (item) => item.state !== "synced",
         );
         if (!failure && options.afterSynchronization)
-          value = await options.afterSynchronization(value, context);
+          value = await options.afterSynchronization(value, context, retained);
         return {
           value,
           synchronization: failure

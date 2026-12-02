@@ -497,7 +497,7 @@ export async function renderComponents(
   };
 }
 
-export async function inlinePresentation(html: string): Promise<{
+export async function inlinePresentation(html: string, scope: "page" | "selection" = "page"): Promise<{
   inline?: string;
   inlineError?: string;
   reader?: ReaderMode;
@@ -512,7 +512,9 @@ export async function inlinePresentation(html: string): Promise<{
     )
       throw error;
     return {
-      inlineError: `${error.message} This is the conversation host budget; bundled previews are measured after compression and CDN previews carry page data, embedded images and custom components. The complete HTML and source are available. Select independently readable blockIds. If a single selected node still exceeds the budget, use the complete HTML delivery. Page saving and file export use separate budgets.`,
+      inlineError: scope === "selection"
+        ? `${error.message} These selected blocks exceed the conversation budget. Share delivery.selection.html or delivery.selection.source, or preview fewer blockIds.`
+        : `${error.message} This is the conversation host budget; bundled previews are measured after compression and CDN previews carry page data, embedded images and custom components. The complete HTML and source are available. Select independently readable blockIds. If a single selected node still exceeds the budget, use the complete HTML delivery. Page saving and file export use separate budgets.`,
     };
   }
 }
@@ -546,8 +548,20 @@ export async function onlinePresentation(html: string) {
   return urls ? toCdnPage(html, { readerUrls: urls }) : undefined;
 }
 
+export type SelectionFiles = {
+  blockIds: string[];
+  html: string;
+  source: string;
+};
+export type PresentationFiles = Omit<
+  Awaited<ReturnType<typeof renderPresentation>>,
+  "document"
+> & {
+  selection?: SelectionFiles;
+};
+
 export async function writePresentation(
-  value: Omit<Awaited<ReturnType<typeof renderPresentation>>, "document">,
+  value: PresentationFiles,
   destination: string,
   overwrite = false,
 ) {
@@ -566,6 +580,16 @@ export async function writePresentation(
     ...(online ? [[online, value.online!] as [string, string]] : []),
     ...(compact ? [[compact, value.compact!] as [string, string]] : []),
   ];
+  const selection = value.selection && {
+    blockIds: value.selection.blockIds,
+    html: stem + ".selection.html",
+    source: stem + ".selection.showai.json",
+  };
+  if (selection && value.selection)
+    outputs.push(
+      [selection.html, value.selection.html],
+      [selection.source, value.selection.source],
+    );
   await mkdir(dirname(html), { recursive: true });
   if (!overwrite) {
     const { access } = await import("node:fs/promises");
@@ -592,6 +616,7 @@ export async function writePresentation(
       ...(online ? { online } : {}),
       ...(compact ? { compact } : {}),
       source,
+      ...(selection ? { selection } : {}),
     },
     bytes: value.bytes,
     persistence: value.persistence,

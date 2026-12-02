@@ -8,12 +8,18 @@ class RawAnalyticCapture final {
     const showai_analytic_internal::CheckedEmissionPlan plan_;
 public:
     RawAnalyticCapture(const SAInkPathCommand *c, uint32_t n, const double *m,
-                       const SAAnalyticBudget *b) : plan_(c, n, m, b) {}
+                       const SAAnalyticBudget *b,
+                       const showai_analytic_internal::PatchVisitor *visitor = nullptr)
+        : plan_(c, n, m, b, visitor) {}
     SAInkStatus status() const { return plan_.status_; }
     const SAAnalyticCounts &counts() const { return plan_.required_; }
     SAInkStatus emit(SAAnalyticPatch *p, uint32_t pc, SAAnalyticVertex *v,
                      uint32_t vc, SAAnalyticCounts *out) const {
         return plan_.emit(p, pc, v, vc, out);
+    }
+    SAInkStatus emit(const showai_analytic_internal::PatchVisitor &visitor) const {
+        SAAnalyticCounts actual{};
+        return plan_.emit_to(nullptr, counts().patches, nullptr, counts().vertices, actual, &visitor);
     }
 };
 struct RawCoverageOptions {
@@ -55,7 +61,7 @@ inline double sum(double a,double b){return up(a+b);}
 inline double mul(double a,double b){return up(a*b);}
 inline double half_ulp_double(double x){uint64_t b;copy_bytes(&b,&x,8);uint32_t e=uint32_t((b>>52)&2047);if(e<=53){uint64_t z=1;double d;copy_bytes(&d,&z,8);return d;}uint64_t z=uint64_t(e-53)<<52;double d;copy_bytes(&d,&z,8);return d;}
 inline double difference_error(double actual,double origin,float encoded){double local=actual-origin;return sum(abs(double(encoded)-local),half_ulp_double(local));}
-struct Command {double start[2]{},origin[2]{};};
+using Command = showai_analytic_internal::CommandPoints;
 inline bool matrix_norms(const double*m,double&forward,double&inverse){
  for(uint32_t i=0;i<4;i++)if(!finite_double(m[i]))return false;
  forward=max(sum(abs(m[0]),abs(m[1])),sum(abs(m[2]),abs(m[3])));
@@ -246,14 +252,12 @@ inline bool chord(PolynomialContext&c,const SAInkPathCommand&command,const Comma
  if(filterLimit>0&&restricted_enclosure(command,meta,p,bounds)&&chord_enclosure(bounds,a,b,filtered)&&filtered<=filterLimit){error=filtered;return true;}
  Point controls[4];return restricted_cubic(c,command,meta,p,controls)&&chord_error(c,controls,a,b,error);
 }
-inline bool original_cast_error(const Vector<SAAnalyticPatch>&patches,const Vector<Command>&metadata,
- const SAInkPathCommand*commands,const RawCoverageOptions&o,double&error){
- error=0;
- for(const auto&p:patches){
-  if(p.mode==SA_ANALYTIC_RAY)continue;const auto&meta=metadata[p.command_index];
+inline bool original_cast_error(const SAAnalyticPatch&p,const Command&meta,
+ const SAInkPathCommand&command,const RawCoverageOptions&o,double&error){
+  if(p.mode==SA_ANALYTIC_RAY)return true;
   double positions[8]{};uint32_t count=0;
   if(p.mode==SA_ANALYTIC_SOLID){count=3;positions[0]=p.origin[0];positions[1]=p.origin[1];positions[2]=p.controls[0];positions[3]=p.controls[1];positions[4]=p.controls[6];positions[5]=p.controls[7];}
-  else if(p.mode==SA_ANALYTIC_QUADRATIC){count=3;positions[0]=meta.start[0];positions[1]=meta.start[1];for(uint32_t j=0;j<4;j++)positions[j+2]=commands[p.command_index].values[j];}
+  else if(p.mode==SA_ANALYTIC_QUADRATIC){count=3;positions[0]=meta.start[0];positions[1]=meta.start[1];for(uint32_t j=0;j<4;j++)positions[j+2]=command.values[j];}
   else if(p.mode==SA_ANALYTIC_CUBIC){uint32_t indices[4]{};count=hull(p.controls,indices);if(count<3)return false;for(uint32_t j=0;j<count;j++){positions[j*2]=p.controls[indices[j]*2];positions[j*2+1]=p.controls[indices[j]*2+1];}}
   else return false;
   for(uint32_t j=1;j+1<count;j++){
@@ -261,7 +265,6 @@ inline bool original_cast_error(const Vector<SAAnalyticPatch>&patches,const Vect
    double ox=meta.origin[0],oy=meta.origin[1],cast=0;if(!position_origin(triangle,o,ox,oy,cast))return false;
    error=max(error,cast);
   }
- }
  return true;
 }
 inline double float_cell_error(double bound){
@@ -327,39 +330,34 @@ inline uint32_t build_raw_coverage_mesh(PolynomialContext&c,const SAInkPathComma
  using namespace raw_coverage;auto&ctx=c.numbers;reason=boundary_klm_none;
  if(ctx.status)return ctx.status;
  if((count&&!commands)||!o.maximum_commands||count>o.maximum_commands||o.maximum_commands>100000||!o.maximum_patches||o.maximum_patches>100000||o.maximum_vertices<3||o.maximum_vertices>1000000||!o.maximum_draws||o.maximum_draws>333333||!o.maximum_analytic_depth||o.maximum_analytic_depth>32||o.reserved||!finite_double(o.maximum_forward_norm)||!(o.maximum_forward_norm>0)||!finite_double(o.maximum_inverse_norm)||!(o.maximum_inverse_norm>0)||!finite_double(o.maximum_geometry_error_pixels)||!(o.maximum_geometry_error_pixels>0)||output.mesh.vertices.context()!=&ctx){reason=boundary_klm_invalid;return SA_INK_INVALID;}
- double identity[6]={1,0,0,1,0,0};SAAnalyticBudget budget{o.maximum_commands,o.maximum_patches,o.maximum_analytic_depth,0};const RawAnalyticCapture captured(commands,count,identity,&budget);auto status=captured.status();if(status)return status;SAAnalyticCounts counts=captured.counts();
- if(counts.vertices>o.maximum_vertices||counts.vertices/3>o.maximum_draws){reason=boundary_klm_capacity;return SA_INK_CAPACITY;}
- Vector<Command>metadata(ctx);metadata.resize(count);if(ctx.status)return ctx.status;
- auto stream=[&](auto&&consume)->uint32_t{
-  for(uint32_t first=0;first<count;){
-   uint32_t end=first+1;
-   while(end<count){if(commands[end].operation==SA_INK_MOVE&&commands[end-1].operation==SA_INK_CLOSE)break;++end;}
-   const RawAnalyticCapture part(commands+first,end-first,identity,&budget);if(part.status())return part.status();
-   SAAnalyticCounts required=part.counts();Vector<SAAnalyticPatch>patches(ctx);Vector<SAAnalyticVertex>vertices(ctx);
-   patches.resize(required.patches);vertices.resize(required.vertices);if(ctx.status)return ctx.status;
-   uint32_t result=part.emit(required.patches?&patches[0]:nullptr,patches.size(),required.vertices?&vertices[0]:nullptr,vertices.size(),&required);if(result)return result;
-   for(uint32_t i=0;i<patches.size();i++)patches[i].command_index+=first;
-   result=consume(patches,vertices);if(result)return result;first=end;
-  }
-  return ctx.status;
+ // RAY refinement needs the largest original cast error, including later contours.
+ double originalCast=0;
+ bool validCast=true;
+ auto measureCast=[&](const Command&meta,const SAAnalyticPatch&p,const SAAnalyticVertex*){
+  if(validCast)validCast=p.command_index<count&&original_cast_error(p,meta,commands[p.command_index],o,originalCast);
+  return SA_INK_OK;
  };
- double current[2]{},origin[2]{};
- for(uint32_t i=0;i<count;i++){auto&meta=metadata[i];for(uint32_t axis=0;axis<2;axis++){meta.start[axis]=current[axis];if(commands[i].operation==0)origin[axis]=commands[i].values[axis];meta.origin[axis]=origin[axis];if(commands[i].operation<4)current[axis]=commands[i].values[2*commands[i].operation+axis-(commands[i].operation?2:0)];else current[axis]=origin[axis];}}
+ const showai_analytic_internal::PatchVisitor measure(measureCast);
+ const double identity[6]={1,0,0,1,0,0};
+ const SAAnalyticBudget budget{o.maximum_commands,o.maximum_patches,o.maximum_analytic_depth,0};
+ const RawAnalyticCapture captured(commands,count,identity,&budget,&measure);
+ if(captured.status())return captured.status();
+ const auto&counts=captured.counts();
+ if(counts.vertices>o.maximum_vertices||counts.vertices/3>o.maximum_draws){reason=boundary_klm_capacity;return SA_INK_CAPACITY;}
+ if(counts.ray_patches&&!validCast){reason=boundary_klm_invalid;return SA_INK_INVALID;}
  RawCoverageMesh staged(ctx);staged.source_generation=generation;bool hasBounds=false;
  for(uint32_t i=0;i<count;i++)if(commands[i].operation<4){uint32_t points=commands[i].operation?commands[i].operation:1;for(uint32_t j=0;j<points;j++){double x=commands[i].values[2*j],y=commands[i].values[2*j+1];auto&b=staged.source_control_bounds;if(!hasBounds){b[0]=b[2]=x;b[1]=b[3]=y;hasBounds=true;}else{if(x<b[0])b[0]=x;if(y<b[1])b[1]=y;if(x>b[2])b[2]=x;if(y>b[3])b[3]=y;}}}
- double originalCast=0;
- if(counts.ray_patches){status=SAInkStatus(stream([&](const auto&patches,const auto&)->uint32_t{double cast=0;if(!original_cast_error(patches,metadata,commands,o,cast)){reason=boundary_klm_invalid;return SA_INK_INVALID;}originalCast=max(originalCast,cast);return SA_INK_OK;}));if(status)return status;}
  auto&cert=staged.certificate;cert.maximum_forward_norm=o.maximum_forward_norm;cert.maximum_inverse_norm=o.maximum_inverse_norm;cert.maximum_geometry_error_pixels=o.maximum_geometry_error_pixels;
- uint32_t emitted=stream([&](const auto&patches,const auto&vertices)->uint32_t{
- for(const auto&p:patches){if(!ctx.step())return ctx.status;if(p.command_index>=count){reason=boundary_klm_invalid;return SA_INK_INVALID;}const auto&meta=metadata[p.command_index];
+ auto emitPatch=[&](const Command&meta,const SAAnalyticPatch&p,const SAAnalyticVertex*vertices)->uint32_t{
+  if(!ctx.step())return ctx.status;if(p.command_index>=count){reason=boundary_klm_invalid;return SA_INK_INVALID;}
   if(p.mode==SA_ANALYTIC_RAY){double error=0;if(!chord(c,commands[p.command_index],meta,p,error,o.maximum_geometry_error_pixels/o.maximum_forward_norm-max(cert.actual_position_error_source,originalCast))){reason=boundary_klm_ray;return ctx.status?ctx.status:SA_INK_RANGE;}
    if(mul(o.maximum_forward_norm,sum(max(cert.actual_position_error_source,originalCast),max(cert.actual_regularization_error_source,error)))<=o.maximum_geometry_error_pixels){cert.actual_regularization_error_source=max(cert.actual_regularization_error_source,error);}
    else{uint32_t refined=refine_ray(c,commands[p.command_index],meta,p,o,staged,originalCast,o.maximum_patches-counts.patches,reason);if(refined)return refined;}
-   ++cert.regularized_rays;continue;}
+   ++cert.regularized_rays;return SA_INK_OK;}
   uint32_t hullIndices[4]{},hullCount=p.mode==SA_ANALYTIC_CUBIC?hull(p.controls,hullIndices):0;if(p.mode==SA_ANALYTIC_CUBIC&&(hullCount<3||(hullCount-2)*3!=p.vertex_count)){reason=boundary_klm_invalid;return SA_INK_INVALID;}
   const auto patchCertificate=cert;const uint32_t patchVertices=staged.mesh.vertices.size(),patchDraws=staged.mesh.draws.size();
   for(uint32_t i=0;i<p.vertex_count;i+=3){BoundaryCoverageVertex tri[3]{};double positions[6]{};uint32_t quadMask=0;
-   for(uint32_t j=0;j<3;j++){const auto&v=vertices[p.first_vertex+i+j];double x=0,y=0;bool found=false;
+   for(uint32_t j=0;j<3;j++){const auto&v=vertices[i+j];double x=0,y=0;bool found=false;
     if(p.mode==SA_ANALYTIC_SOLID){uint32_t k=j==0?0:p.winding>0?j:3-j;double choices[6]={p.origin[0],p.origin[1],p.controls[0],p.controls[1],p.controls[6],p.controls[7]};x=choices[2*k];y=choices[2*k+1];found=float(x-p.origin[0])==v.x&&float(y-p.origin[1])==v.y;tri[j].l=tri[j].m=1;}
     else if(p.mode==SA_ANALYTIC_QUADRATIC){if(commands[p.command_index].operation!=2||p.sign!=-1){reason=boundary_klm_invalid;return SA_INK_INVALID;}uint32_t k=v.k==0&&v.l==0?0:v.k==.5f&&v.l==0?1:v.k==1&&v.l==1?2:3;if(k==3){reason=boundary_klm_invalid;return SA_INK_INVALID;}quadMask|=1u<<k;x=k==0?meta.start[0]:commands[p.command_index].values[2*(k-1)];y=k==0?meta.start[1]:commands[p.command_index].values[2*(k-1)+1];found=true;tri[j].k=tri[j].m=v.k;tri[j].l=v.l;}
     else if(p.mode==SA_ANALYTIC_CUBIC){uint32_t k=hullIndices[j==0?0:i/3+j];x=p.controls[2*k];y=p.controls[2*k+1];found=float(x-p.origin[0])==v.x&&float(y-p.origin[1])==v.y;float sign=-p.sign;tri[j].k=v.k*sign;tri[j].l=v.l*sign;tri[j].m=v.m;}
@@ -381,9 +379,10 @@ inline uint32_t build_raw_coverage_mesh(PolynomialContext&c,const SAInkPathComma
     return ctx.status?ctx.status:reason==boundary_klm_capacity?SA_INK_CAPACITY:SA_INK_RANGE;
    }
   }
- }
- return ctx.status;
- });if(emitted)return emitted;
+  return ctx.status;
+ };
+ const auto emitted=captured.emit(showai_analytic_internal::PatchVisitor(emitPatch));
+ if(emitted)return emitted;
  if(ctx.status)return ctx.status;staged.mesh.source_edges=count;staged.mesh.vertex_bytes=uint64_t(staged.mesh.vertices.size())*sizeof(BoundaryCoverageVertex);output=static_cast<RawCoverageMesh&&>(staged);return SA_INK_OK;
 }
 }

@@ -106,6 +106,7 @@ export declare function parseReference(
 ): { up: number; path: DataPath };
 export declare function compileBinding(binding: unknown): CompiledBinding;
 export declare function validateBinding(binding: unknown): DatasetBinding;
+export declare function bindingOutlineTitle(kind: string, data: unknown, value: unknown): unknown;
 export declare function resolveBinding(
   kind: string,
   data: unknown,

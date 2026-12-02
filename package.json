@@ -162,7 +162,8 @@
   "overrides": {
     "app-builder-lib": {
       "@electron/get": "5.1.0"
-    }
+    },
+    "minimatch@>=7 <11.0.1": "11.0.10"
   },
   "allowScripts": {
     "dugite@3.2.3": true

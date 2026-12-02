@@ -31,6 +31,9 @@ import {
   sep,
 } from "node:path";
 import { FileStore } from "../core/store";
+import { isId } from "../core/identifier";
+import { htmlArtifactSource } from "../core/importers/html-artifact";
+import { z } from "zod";
 import { resolveDocumentComponents } from "../core/catalog";
 import {
   planComponentDelivery,
@@ -79,7 +82,8 @@ import {
 } from "../portable/validation.mjs";
 import type { ShowArtifact, ShowDocument } from "../types";
 import { selectDocumentBlocks } from "../portable/selection.mjs";
-import { withHtmlLanguage } from "../i18n";
+import { translator, withHtmlLanguage } from "../i18n";
+import readerMessages from "../i18n/messages/reader";
 
 export type ExportFormat = "html" | "inline" | "site";
 export interface ExportOptions {
@@ -292,6 +296,12 @@ export async function analyzeExport(options: {
   );
 }
 
+type SnapshotInput = PackagedDocument["inputs"][number];
+
+function inputSnapshotName(projectId: string, input: SnapshotInput) {
+  return `${encodeURIComponent(input.projectId === projectId ? input.datasetId : `${input.projectId}-${input.datasetId}`)}.json`;
+}
+
 async function writeInputSnapshots(
   store: FileStore,
   projectId: string,
@@ -305,10 +315,7 @@ async function writeInputSnapshots(
   if (!written.size) return [];
   const paths: string[] = [];
   for (const input of written.values()) {
-    const path = join(
-      directory,
-      `${encodeURIComponent(input.projectId === projectId ? input.datasetId : `${input.projectId}-${input.datasetId}`)}.json`,
-    );
+    const path = join(directory, inputSnapshotName(projectId, input));
     await assertExportDestination(store.root, projectId, path);
     await assertDestination(path, overwrite);
     paths.push(path);
@@ -341,6 +348,75 @@ const escapeHtml = (value: string) =>
         character
       ]!,
   );
+
+// The root index belongs to the site even when a Page itself is named "index".
+const sitePageFile = (id: string) =>
+  id.toLowerCase() === "index" ? `pages/${id}.html` : `${id}.html`;
+const siteSourceFile = (id: string) => `sources/${id}.showai.json`;
+
+const siteManifest = z.object({
+  format: z.literal("showai-site"),
+  version: z.literal(1),
+  projectId: z.string(),
+  homePageId: z.string().refine(isId).nullish(),
+  pages: z.array(
+    z
+      .object({ id: z.string().refine(isId), file: z.string() })
+      .refine(
+        ({ id, file }) =>
+          file === "index.html" ||
+          file === sitePageFile(id) ||
+          file === `${id}.html`,
+      ),
+  ),
+  inputs: z
+    .array(z.string().regex(/^inputs\/[A-Za-z0-9_-]+\.json$/))
+    .optional(),
+});
+
+async function previousSite(out: string, options: ExportOptions) {
+  if (!(await exists(out))) return;
+  if (!(await stat(out)).isDirectory())
+    throw new Error("Site output must be a directory.");
+  const entries = await readdir(out);
+  if (!entries.length) return;
+  if (!options.overwrite || !entries.includes("showai-site.json"))
+    throw new Error(
+      "Site output must be empty, or a ShowAI site with --overwrite enabled.",
+    );
+  const parsed = siteManifest.safeParse(
+    JSON.parse(await readFile(join(out, "showai-site.json"), "utf8")),
+  );
+  if (!parsed.success || parsed.data.projectId !== options.projectId)
+    throw new Error(
+      "Cannot overwrite a site without a valid matching ShowAI manifest.",
+    );
+  // On a case-insensitive volume the old writer could assign Index.html and
+  // index.html to two Pages while leaving just one physical file.
+  const pages = parsed.data.pages.map((page) =>
+    page.file.toLowerCase() === "index.html" &&
+    (!entries.includes(page.file) || !entries.includes("index.html"))
+      ? { ...page, file: "index.html" }
+      : page,
+  );
+  let homePageId = parsed.data.homePageId;
+  if (
+    homePageId === undefined &&
+    pages.filter((page) => page.file === "index.html").length !== 1 &&
+    entries.includes("index.html")
+  ) {
+    const source = htmlArtifactSource(
+      await readFile(join(out, "index.html"), "utf8"),
+    );
+    const artifact = source && JSON.parse(source);
+    if (
+      artifact?.format === "showai" &&
+      pages.some((page) => page.id === artifact.document?.id)
+    )
+      homePageId = artifact.document.id;
+  }
+  return { ...parsed.data, pages, homePageId };
+}
 
 export async function buildPageHtml(
   document: ShowDocument,
@@ -713,14 +789,14 @@ export async function exportPage(
     };
   }
 
+  const previous = await previousSite(out, options);
   const pages = await store.listPages(options.projectId, {
     includeArchived: false,
   });
-  if (!pages.length) throw new Error("This project has no pages to export.");
   const selected = options.pageId
     ? pages.filter((page) => page.id === options.pageId)
     : pages;
-  if (!selected.length)
+  if (options.pageId && !selected.length)
     throw new Error(`Page not found in this project: ${options.pageId}`);
   const records = await Promise.all(
     selected.map((page) =>
@@ -734,7 +810,7 @@ export async function exportPage(
       ),
     )
   ).filter(({ document }) => options.pageId || !document.archived);
-  if (!resolvedPages.length)
+  if (!resolvedPages.length && !previous)
     throw new Error("This project has no active pages to export.");
   const originals = new Map(
     records.map((record) => [record.document.id, record.document]),
@@ -790,70 +866,82 @@ export async function exportPage(
     siteComponents = deliveries.some((page) => page.components.length > 0)
       ? "mixed"
       : "remote";
-  let previousRoutes: { id: string; file: string }[] = [];
-  if (await exists(out)) {
-    if (!(await stat(out)).isDirectory())
-      throw new Error("Site output must be a directory.");
-    const entries = await readdir(out);
-    if (
-      entries.length &&
-      (!options.overwrite || !(await exists(join(out, "showai-site.json"))))
-    )
-      throw new Error(
-        "Site output must be empty, or a ShowAI site with --overwrite enabled.",
-      );
-    if (entries.length) {
-      const previous = JSON.parse(
-        await readFile(join(out, "showai-site.json"), "utf8"),
-      );
-      if (
-        previous.format !== "showai-site" ||
-        previous.version !== 1 ||
-        previous.projectId !== options.projectId ||
-        !Array.isArray(previous.pages) ||
-        previous.pages.some(
-          (page: { id?: unknown; file?: unknown }) =>
-            typeof page.id !== "string" ||
-            typeof page.file !== "string" ||
-            !/^(?:index|[a-zA-Z0-9_%.-]+)\.html$/.test(page.file),
-        )
-      )
-        throw new Error(
-          "Cannot overwrite a site without a valid matching ShowAI manifest.",
-        );
-      previousRoutes = previous.pages;
-    }
-  }
-  const routes = documents.map((document, index) => ({
+  const publishedBookmarks = new Map(
+    previous?.pages.filter((page) => page.file !== "index.html").map((page) => [page.id, page.file]),
+  );
+  const routes = documents.map((document) => ({
     id: document.id,
     title: document.title || "Untitled",
-    file:
-      index === 0 ? "index.html" : `${encodeURIComponent(document.id)}.html`,
+    file: publishedBookmarks.get(document.id) ?? sitePageFile(document.id),
   }));
-  const destinations = [
-    "assets/viewer.js",
-    "assets/viewer.css",
-    "showai-site.json",
-    ...routes.map((route) => route.file),
-    ...routes.map(
-      (route) => `sources/${encodeURIComponent(route.id)}.showai.json`,
-    ),
-    ...previousRoutes.map((route) => route.file),
-    ...previousRoutes.map(
-      (route) => `sources/${encodeURIComponent(route.id)}.showai.json`,
+  const previousHome =
+    previous?.homePageId ??
+    previous?.pages.find((page) => page.file === "index.html")?.id;
+  const homePageId =
+    routes.find((route) => route.id === previousHome)?.id ??
+    routes[0]?.id ??
+    null;
+  const inputs = localPages.flatMap((page) => page.inputs);
+  const inputRoutes = [
+    ...new Set(
+      inputs.map(
+        (input) => `inputs/${inputSnapshotName(options.projectId, input)}`,
+      ),
     ),
   ];
-  for (const path of destinations)
-    await assertExportDestination(
-      store.root,
-      options.projectId,
-      join(out, path),
-    );
-  const template = await buildReaderTemplate(documents, options.templatePath);
+  const viewerFiles = ["assets/viewer.js", "assets/viewer.css"];
+  const previousFiles = new Set(
+    previous
+      ? [
+          "showai-site.json",
+          ...(previous.pages.length ? viewerFiles : []),
+          ...(previousHome || previous.homePageId === null ? ["index.html"] : []),
+          ...(previous.inputs ?? []),
+          ...previous.pages.flatMap(({ id, file }) => [file, siteSourceFile(id)]),
+        ]
+      : [],
+  );
+  const files = new Set([
+    "showai-site.json",
+    "index.html",
+    ...(routes.length ? viewerFiles : []),
+    ...inputRoutes,
+    ...routes.flatMap(({ id, file }) => [file, siteSourceFile(id)]),
+  ]);
+  const realOut = await effectivePath(out);
+  for (const file of new Set([...previousFiles, ...files])) {
+    const path = join(out, file);
+    await assertExportDestination(store.root, options.projectId, path);
+    if ((await effectivePath(path)) !== join(realOut, file))
+      throw new Error(`Site output contains a symbolic link: ${path}`);
+    if (previousFiles.has(file) || !(await exists(path))) continue;
+    // Older manifests did not list the source data snapshots they produced.
+    if (previous && !previous.inputs && inputRoutes.includes(file)) {
+      const snapshot = await readFile(path, "utf8");
+      if (
+        /^\s*\{\s*"format"\s*:\s*"showai-dataset-snapshot"\s*,\s*"version"\s*:\s*1\s*,/.test(
+          snapshot,
+        )
+      )
+        continue;
+    }
+    throw new Error(`Site export would overwrite an unrelated file: ${path}`);
+  }
+  const template = routes.length
+    ? await buildReaderTemplate(documents, options.templatePath)
+    : "";
   await mkdir(join(out, "assets"), { recursive: true });
   await mkdir(join(out, "sources"), { recursive: true });
   const sourcePaths: string[] = [];
   let bytes = 0;
+  if (!routes.length) {
+    const message = escapeHtml(translator(readerMessages)("noPublishedPages"));
+    const html = withHtmlLanguage(
+      `<!doctype html><html><head><meta charset="utf-8"><title>${message}</title></head><body><p>${message}</p></body></html>`,
+    );
+    await writeFile(join(out, "index.html"), html);
+    bytes = Buffer.byteLength(html);
+  }
   for (const [index, document] of documents.entries()) {
     const { components, remoteComponents } = deliveries[index];
     const references = await referenceSnapshot(
@@ -925,12 +1013,18 @@ export async function exportPage(
       Buffer.byteLength(html),
       CAPACITY.htmlBytes,
     );
-    await writeFile(join(out, routes[index].file), html);
-    const sourcePath = join(
-      out,
-      "sources",
-      `${encodeURIComponent(document.id)}.showai.json`,
-    );
+    const route = routes[index];
+    if (document.id === homePageId) {
+      await writeFile(join(out, "index.html"), html);
+      bytes += Buffer.byteLength(html);
+    }
+    const routePath = join(out, route.file);
+    if (route.file.startsWith("pages/")) {
+      await mkdir(dirname(routePath), { recursive: true });
+      html = html.replace(/<head\b[^>]*>/i, (tag) => tag + '<base href="../">');
+    }
+    await writeFile(routePath, html);
+    const sourcePath = join(out, siteSourceFile(document.id));
     await writeFile(
       sourcePath,
       serializeArtifact(
@@ -945,20 +1039,14 @@ export async function exportPage(
     sourcePaths.push(sourcePath);
     bytes += Buffer.byteLength(html);
   }
-  for (const previous of previousRoutes) {
-    if (!routes.some((route) => route.file === previous.file))
-      await rm(join(out, previous.file), { force: true });
-    if (!routes.some((route) => route.id === previous.id))
-      await rm(
-        join(out, "sources", `${encodeURIComponent(previous.id)}.showai.json`),
-        { force: true },
-      );
-  }
+  for (const file of previousFiles)
+    if (!files.has(file))
+      await rm(join(out, file), { force: true });
   const inputFiles = await writeInputSnapshots(
     store,
     options.projectId,
     join(out, "inputs"),
-    localPages.flatMap((page) => page.inputs),
+    inputs,
     true,
   );
   await writeFile(
@@ -968,7 +1056,9 @@ export async function exportPage(
         format: "showai-site",
         version: 1,
         projectId: options.projectId,
+        homePageId,
         pages: routes,
+        inputs: inputRoutes,
         components: siteComponents,
         requiresNetwork,
       },

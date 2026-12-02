@@ -3,6 +3,7 @@ import type { AgentHostStatus } from "../agent-host/types";
 import type { PluginHost } from "../plugin/desktop-install";
 import { desktop, errorMessage } from "../host/bridge";
 import { remoteExecution } from "./AgentExecution";
+import { workbenchCapabilities } from "./capabilities";
 import { useTranslator } from "../i18n/react";
 import messages from "../i18n/messages/onboarding";
 import assistantMessages from "../i18n/messages/assistant";
@@ -27,6 +28,7 @@ export const localAgentNames: Record<string, string> = {
 
 export type AgentReadiness =
   | { kind: "checking" }
+  | { kind: "scanUnavailable" }
   | { kind: "ready" }
   | { kind: "agentMissing"; name: string }
   | { kind: "signIn"; name: string }
@@ -43,7 +45,10 @@ export function agentReadiness(status: AgentHostStatus): AgentReadiness {
   const { settings } = status;
   if (settings.mode === "local") {
     const name = localAgentNames[settings.localAgent] ?? settings.localAgent;
-    if (!status.agents.length) return { kind: "checking" };
+    if (!status.agents.length)
+      return {
+        kind: workbenchCapabilities().agentScan ? "checking" : "scanUnavailable",
+      };
     const agent = status.agents.find((item) => item.id === settings.localAgent);
     if (!agent?.path) return { kind: "agentMissing", name };
     if (agent.auth === "missing") return { kind: "signIn", name };
@@ -109,6 +114,10 @@ export function connectionHost(client: string): PluginHost | null {
   return null;
 }
 
+function canScanLocalAgents() {
+  return !remoteExecution() && workbenchCapabilities().agentScan;
+}
+
 export function useAgentStatus(
   active: boolean,
   projectId: string | null,
@@ -127,7 +136,7 @@ export function useAgentStatus(
         setStatus(value);
         setError("");
         if (
-          !remoteExecution() &&
+          canScanLocalAgents() &&
           value.settings.mode === "local" &&
           !value.agents.length
         ) {
@@ -149,7 +158,7 @@ export function useAgentStatus(
     try {
       setStatus(
         await desktop.invoke<AgentHostStatus>(
-          remoteExecution() ? "agent:status" : "agent:scan",
+          canScanLocalAgents() ? "agent:scan" : "agent:status",
         ),
       );
       setError("");
@@ -183,6 +192,8 @@ export function readinessText(
   switch (readiness.kind) {
     case "checking":
       return t("status.checking");
+    case "scanUnavailable":
+      return t("status.scanUnavailable");
     case "ready":
       return t("status.ready");
     case "agentMissing":
@@ -226,6 +237,7 @@ export function agentSteps(
       return ["guide", "apiKey", "recheck"];
     case "signIn":
       return ["guide", "recheck"];
+    case "scanUnavailable":
     case "model":
       return ["settings"];
     case "runtime":

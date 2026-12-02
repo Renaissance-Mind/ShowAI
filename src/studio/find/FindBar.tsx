@@ -19,9 +19,9 @@ import { useTranslator } from "../../i18n/react";
 import messages from "../../i18n/messages/find";
 import { formatShortcut, clientIsMac } from "../keyboard-shortcuts";
 import { findPattern, nearestMatch, stepMatch } from "./find-model";
+import { setFindTarget } from "../../components/rich-text/find-disclosure";
 import {
   clearPaint,
-  editableEditor,
   findInPage,
   paintMatches,
   replaceMatches,
@@ -72,6 +72,7 @@ export function FindBar({
   const [status, setStatus] = useState("");
   const matches = useRef<PageMatch[]>([]);
   const current = useRef(-1);
+  const scrollFrame = useRef(0);
   const queryInput = useRef<HTMLInputElement>(null);
   const replaceInput = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLDivElement>(null);
@@ -87,19 +88,21 @@ export function FindBar({
       paintMatches(matches.current, index);
       setState({ current: index, total: matches.current.length });
       const match = matches.current[index];
+      const node = match?.range.startContainer;
+      setFindTarget(node instanceof Element ? node : node?.parentElement ?? null, reveal);
       const root = page();
       if (!reveal || !match || !root) return;
-      if (!scrollToMatch(match, root)) {
+      cancelAnimationFrame(scrollFrame.current);
+      scrollFrame.current = requestAnimationFrame(() => {
+        if (scrollToMatch(match, root)) return;
         const owner = match.range.startContainer.parentElement?.closest<HTMLElement>(
           "[data-surface-id]",
         );
         if (owner?.dataset.surfaceId) {
           onReveal(owner.dataset.surfaceId);
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => scrollToMatch(match, root)),
-          );
+          scrollFrame.current = requestAnimationFrame(() => scrollToMatch(match, root));
         }
-      }
+      });
     },
     [page, onReveal],
   );
@@ -139,7 +142,11 @@ export function FindBar({
     };
   }, [page, search]);
 
-  useEffect(() => () => clearPaint(), []);
+  useLayoutEffect(() => () => {
+    cancelAnimationFrame(scrollFrame.current);
+    setFindTarget(null);
+    clearPaint();
+  }, []);
 
   const step = useCallback(
     (direction: 1 | -1) => {
@@ -194,6 +201,7 @@ export function FindBar({
   }, [readOnly]);
 
   const replaceCurrent = () => {
+    search(false);
     const match = matches.current[current.current];
     if (!match || !replaceMatches([match], replacement)) return step(1);
     search(false);
@@ -207,6 +215,7 @@ export function FindBar({
     else show(current.current, true);
   };
   const replaceAll = () => {
+    search(false);
     const count = replaceMatches(matches.current, replacement);
     search(false);
     setStatus(t("replaced", { count }));
@@ -225,7 +234,7 @@ export function FindBar({
   };
   const replaceEnabled =
     !readOnly &&
-    matches.current.some((match) => editableEditor(match) !== null);
+    matches.current.some((match) => match.edit?.editor.isEditable);
   const hint = (label: string, chord: string) =>
     `${label} (${formatShortcut(chord, mac)})`;
 

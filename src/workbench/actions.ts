@@ -912,6 +912,7 @@ export function createWorkbench(
             | undefined,
           limit: args.limit as number | undefined,
           cursor: text(args, "cursor", true),
+          distinctPages: args.distinctPages === true,
         });
       case "page:mergePreview":
         return service.pageMergePreview({

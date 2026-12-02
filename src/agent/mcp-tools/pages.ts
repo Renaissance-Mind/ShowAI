@@ -4,6 +4,7 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { CAPACITY, CapacityError } from "../../portable/capacity.mjs";
 import { CoreError } from "../../core/model";
+import { versionedLibrary } from "../../core/library-runtime";
 import {
   conversationHandoff,
   hostDisplay,
@@ -37,8 +38,9 @@ import {
   pageOperationsSchema,
   pageRead,
   pageSave,
+  pageWriteRevision,
 } from "../operations/pages";
-import { changeSchema, type ToolDeclaration } from "./tool";
+import { changeSchema, type ToolConnection, type ToolDeclaration } from "./tool";
 
 const boardTuning = {
   tilePixels: true,
@@ -62,6 +64,11 @@ const applyShape = {
 const { pageId: _pageId, ...readShape } = pageRead.input;
 const { out: _out, overwrite: _overwrite, ...remoteReadShape } = readShape;
 const { operationsFile: _operationsFile, ...remoteApplyShape } = applyShape;
+function writeRevision({ service, options }: ToolConnection) {
+  const versioned =
+    options.requirePageRevision ?? !!versionedLibrary(service.store.root);
+  return versioned ? pageWriteRevision : pageSave.input.baseRevision;
+}
 
 export const pageTools: ToolDeclaration[] = [
   {
@@ -78,7 +85,7 @@ export const pageTools: ToolDeclaration[] = [
     access: "read",
     operation: pageRead,
     description: ({ localFiles }) =>
-      `Read Page JSON/image/html; capture and inspection follow the installed use-showai Skill.${
+      `Read Page JSON/image/html. Structured outlines return binding identities and versions. Use blockIds or detail:"full" for bound rows. Capture and inspection follow the installed use-showai Skill.${
         localFiles
           ? " out writes a file."
           : ""
@@ -272,10 +279,11 @@ export const pageTools: ToolDeclaration[] = [
     operation: pageSave,
     hints: { openWorldHint: true },
     description:
-      'Save a full Page document with its baseHash; stale content returns CONFLICT. Replies with a receipt (hash, revision, changedBlocks); response:"source" adds the saved document.',
-    input: () => ({
+      'Save the full Page with baseHash and baseRevision from the same read (file libraries need only baseHash). Use the returned pageId/hash/revision. response:"source" adds the document.',
+    input: (connection) => ({
       ...changeSchema,
       ...pageSave.input,
+      baseRevision: writeRevision(connection),
       response: z.enum(["full", "source", "receipt"]).default("receipt"),
     }),
     run: (
@@ -317,13 +325,15 @@ export const pageTools: ToolDeclaration[] = [
     access: "write",
     operation: pageApply,
     description: ({ localFiles }) =>
-      `Apply operations by stable block id with the Page's baseHash. Insert components with {type:"component.insert",kind,data,parentId?,afterId?}, change their data with {type:"component.props.set",blockId,props} and switch a custom component to another revision with {type:"component.ref.set",blockId,version,integrity,componentId?} (keeps id and props). Comment with {type:"comment",text,blockId?,quote?} or {type:"comment",threadId,text?,resolved?}; page_read returns open comments. Other operations: the installed use-showai authoring reference. Replies with a receipt whose changedBlocks.added lists new block ids; response:"source" adds the document.${
-        localFiles ? " operationsFile reads the operations array from a JSON file." : ""
+      `Edit by stable block ID with baseHash and baseRevision from the same read (file libraries need only baseHash). Insert with {type:"component.insert",kind,data,parentId?,afterId?}, edit with {type:"component.props.set",blockId,props} or switch versions with {type:"component.ref.set",blockId,version,integrity,componentId?} (keeps ID and props). Comment with {type:"comment",text,blockId?,quote?} or {type:"comment",threadId,text?,resolved?}. See the use-showai authoring reference. Use the returned pageId/hash/revision. changedBlocks.added lists new IDs. response:"source" adds the document.${
+        localFiles ? " operationsFile reads a JSON array." : ""
       }`,
-    input: ({ localFiles }) =>
-      localFiles ? applyShape : { ...remoteApplyShape, operations: operationsSchema },
+    input: (connection) => ({
+      ...(connection.localFiles ? applyShape : { ...remoteApplyShape, operations: operationsSchema }),
+      baseRevision: writeRevision(connection),
+    }),
     run: (
-      { service, projectId, call, localFiles },
+      { service, projectId, call, localFiles, withOpenLink },
       {
         pageId,
         baseHash,
@@ -358,9 +368,11 @@ export const pageTools: ToolDeclaration[] = [
               .join("; ")}`,
           );
         return compactData(
-          await pageApply.run(
-            { service, projectId },
-            { pageId, baseHash, baseRevision, operations: parsed.data, datasetBases },
+          await withOpenLink(
+            await pageApply.run(
+              { service, projectId },
+              { pageId, baseHash, baseRevision, operations: parsed.data, datasetBases },
+            ),
           ),
           response,
         );
@@ -484,7 +496,7 @@ export const pagePresentTool: ToolDeclaration = {
   access: "read",
   meta: readerToolMeta,
   description:
-    "Present a saved Page, or selected blocks inline, and return host delivery references. display.reader is the inline preview's reader; readerReason says why it loads from the CDN. externalSnapshots lists embedded data from files outside the library; get the person's agreement before sharing those files.",
+    "Present a saved Page. delivery.html and delivery.source always contain the full Page. With blockIds the inline preview shows the selected blocks; use delivery.selection.html or delivery.selection.source to share only them. display.reader identifies the preview reader. externalSnapshots lists embedded external data; get the person's agreement before sharing those files.",
   input: () => ({
     pageId: z.string().min(1),
     blockIds: z.array(z.string().min(1)).min(1).optional(),
@@ -502,7 +514,7 @@ export const pagePresentTool: ToolDeclaration = {
         blockIds,
         t3File: t3 && local,
       });
-      const delivery = options.storeProjectPresentation
+      const files = options.storeProjectPresentation
         ? await options.storeProjectPresentation(value)
         : (
             await writeCachedPresentation(
@@ -511,6 +523,18 @@ export const pagePresentTool: ToolDeclaration = {
               options.presentationDirectory,
             )
           ).delivery;
+      const previewScope = blockIds ? "selected-blocks" : "full-page";
+      const delivery = {
+        ...files,
+        scopes: {
+          html: "full-page",
+          source: "full-page",
+          ...(files.online && { online: "full-page" }),
+          ...(files.inline && { inline: previewScope }),
+          ...(files.compact && { compact: previewScope }),
+          ...(files.selection && { selection: "selected-blocks" }),
+        },
+      };
       const location = (await withOpenLink({}, value.pageId)) as {
         projectName?: string;
         openUrl?: string;
@@ -519,7 +543,7 @@ export const pagePresentTool: ToolDeclaration = {
         ? options.presentationDirectory ?? join(service.store.root, "local", "agent-previews")
         : undefined;
       const conversation = t3
-        ? await t3HtmlPreview(value.inline, previewDirectory, value.t3ReaderHtml)
+        ? await t3HtmlPreview(value.inline, previewDirectory, value.t3ReaderHtml, blockIds ? "delivery.selection.html for these blocks" : undefined)
         : conversationHandoff(value.compact, blockIds, display, "page_present", !!value.online);
       return {
         ...mcpSuccess({
@@ -540,6 +564,8 @@ export const pagePresentTool: ToolDeclaration = {
             onlineAvailable: !!value.online,
             compactAvailable: !!value.compact,
             fullPageAvailable: true,
+            previewScope,
+            ...(blockIds ? { note: "Share delivery.selection.html or delivery.selection.source for these blocks. delivery.html, delivery.source and any delivery.online contain the full Page." } : {}),
             ...(blockIds ? { blockIds } : {}),
           },
           ...(value.inlineError ? { inlineError: value.inlineError } : {}),

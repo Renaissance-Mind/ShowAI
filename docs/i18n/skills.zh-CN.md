@@ -45,6 +45,6 @@ Agent 把每份作品的记录写进一个文件夹 `<YYYYMMDD-HHmm>-<作品短�
 
 源数据核对、静态截图、实际操作与读者试读分别提供不同证据。遵循宿主规定的界面操控方式。内容、来源、主线、可读性、交互和恢复都按任务检查；静态版本保留重要状态、条件和来源。没有实际检查的范围应明确说明。
 
-在 Codex 中，临时组件直接在对话里展示。当前连接提供 `card_present` 时，新建或编辑页面并成功保存后，默认交付原页卡片。需要阅读预览时，`page_present` 返回全页 HTML/source 及可选的局部聊天预览。聊天容量不足时选择可独立理解的节点，并保留全页交付。显示契约见[对话展示](../../plugins/showai/skills/use-showai/references/host-display.md)。
+在 Codex 中，临时组件直接在对话里展示。当前连接提供 `card_present` 时，新建或编辑页面并成功保存后，默认交付原页卡片。需要阅读预览时，`page_present` 返回全页 HTML/source 及可选的局部聊天预览。传入 `blockIds` 后，可用 `delivery.selection.html` 或 `delivery.selection.source` 单独分享选区。显示契约见[对话展示](../../plugins/showai/skills/use-showai/references/host-display.md)。
 
 插件安装、宿主能力刷新和会话获得新说明分别核验。安装插件不自动升级运行时；更新后检查实际 Skill 列表、MCP 能力和模板目录。

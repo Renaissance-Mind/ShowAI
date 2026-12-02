@@ -461,6 +461,13 @@ function collect(root, collection, issues) {
   return found;
 }
 
+export function bindingOutlineTitle(kind, data, value) {
+  const { props } = compileBinding(readBinding(data));
+  if (!props || props.local.has("title")) return componentProps(kind, data).title;
+  const shared = valueAt(value, props.path);
+  return isPlainObject(shared) ? shared.title : undefined;
+}
+
 export function resolveBinding(
   kind,
   data,
