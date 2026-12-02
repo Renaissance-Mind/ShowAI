@@ -8,62 +8,145 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
+import { onPreviewActivity } from "../../studio/preview-work";
 import { useReaderStateScope } from "../../surface/reader-state";
 
-const BATCH = 3;
+const VISIBLE_BATCH = 3;
 const VIEW_MARGIN = 200;
 const HEIGHT_SLOT = "layout.height";
 
-function distanceFromView(element: HTMLElement) {
+function nearInitialView(element: HTMLElement) {
   const box = element.getBoundingClientRect();
-  if (!box.width && !box.height) return Infinity;
-  if (box.bottom < 0) return -box.bottom;
-  if (box.top > window.innerHeight) return box.top - window.innerHeight;
-  return 0;
+  return (
+    (box.width > 0 || box.height > 0) &&
+    box.right >= -VIEW_MARGIN &&
+    box.left <= window.innerWidth + VIEW_MARGIN &&
+    box.bottom >= -VIEW_MARGIN &&
+    box.top <= window.innerHeight + VIEW_MARGIN
+  );
+}
+
+function scheduleIdleMount(run: () => void) {
+  if (typeof window.requestIdleCallback === "function") {
+    const id = window.requestIdleCallback(run, { timeout: 1000 });
+    return () => window.cancelIdleCallback(id);
+  }
+  const id = window.setTimeout(run, 50);
+  return () => window.clearTimeout(id);
 }
 
 export class MountQueue {
-  private waiting = new Map<HTMLElement, () => void>();
-  private rendering = new Set<HTMLElement>();
-  private timer = 0;
+  private waiting = new Map<Element, () => void>();
+  private rendering = new Map<Element, () => void>();
+  private added = new Set<HTMLElement>();
+  private visible = new Set<Element>();
+  private observer?: IntersectionObserver;
+  private unsubscribeActivity?: () => void;
+  private interacting = false;
+  private cancelIdle?: () => void;
+
   request(element: HTMLElement, mount: () => void) {
     this.waiting.set(element, mount);
-    this.schedule();
+    if (!this.added.size) queueMicrotask(this.measureNew);
+    this.added.add(element);
     return () => {
       this.waiting.delete(element);
-      if (this.rendering.delete(element) && !this.rendering.size)
-        this.schedule();
+      this.rendering.delete(element);
+      this.added.delete(element);
+      this.visible.delete(element);
+      this.observer?.unobserve(element);
+      if (!this.waiting.size && !this.rendering.size) this.dispose();
+      else this.schedule();
     };
   }
-  flush() {
-    const mounts = [...this.waiting.values()];
-    this.waiting.clear();
-    flushSync(() => mounts.forEach((mount) => mount()));
+
+  private measureNew = () => {
+    // The scroll container restores its position in a parent layout effect.
+    const mounts: (() => void)[] = [];
+    for (const element of this.added) {
+      if (nearInitialView(element)) mounts.push(this.take(element));
+      else this.observe(element);
+    }
+    this.added.clear();
+    if (mounts.length) flushSync(() => mounts.forEach((mount) => mount()));
+    this.schedule();
+  };
+
+  private observe(element: HTMLElement) {
+    if (!this.observer) {
+      this.observer = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (isIntersecting && this.waiting.has(target))
+            this.visible.add(target);
+          else this.visible.delete(target);
+        }
+        this.schedule();
+      });
+      this.unsubscribeActivity = onPreviewActivity((active) => {
+        this.interacting = active;
+        this.schedule();
+      });
+    }
+    this.observer.observe(element);
   }
+
+  flush() {
+    // Committing a parent can register more placeholders in its layout effects.
+    while (this.waiting.size || this.rendering.size) {
+      const mounts = [...this.rendering.values(), ...this.waiting.values()];
+      this.dispose();
+      flushSync(() => mounts.forEach((mount) => mount()));
+    }
+  }
+
   dispose() {
-    clearTimeout(this.timer);
-    this.timer = 0;
+    this.cancelIdle?.();
+    this.cancelIdle = undefined;
+    this.unsubscribeActivity?.();
+    this.unsubscribeActivity = undefined;
+    this.observer?.disconnect();
+    this.observer = undefined;
+    this.added.clear();
+    this.visible.clear();
     this.waiting.clear();
     this.rendering.clear();
   }
+
   private schedule() {
-    if (!this.timer && !this.rendering.size && this.waiting.size)
-      this.timer = window.setTimeout(this.run, 0);
+    if (
+      this.waiting.size &&
+      !this.interacting &&
+      !this.visible.size &&
+      !this.rendering.size
+    ) {
+      this.cancelIdle ??= scheduleIdleMount(() => {
+        this.cancelIdle = undefined;
+        this.mountBatch(this.waiting.keys(), 1);
+      });
+      return;
+    }
+    this.cancelIdle?.();
+    this.cancelIdle = undefined;
+    if (this.visible.size && this.rendering.size < VISIBLE_BATCH)
+      this.mountBatch(this.visible, VISIBLE_BATCH);
   }
-  private run = () => {
-    this.timer = 0;
-    const order = [...this.waiting.keys()];
-    const near = order.filter(
-      (element) => distanceFromView(element) <= window.innerHeight,
-    );
-    const batch = [...new Set([...near, ...order])].slice(0, BATCH);
-    const mounts = batch.map((element) => this.waiting.get(element)!);
-    for (const element of batch) {
-      this.waiting.delete(element);
-      this.rendering.add(element);
+
+  private mountBatch(elements: Iterable<Element>, limit: number) {
+    const mounts: (() => void)[] = [];
+    for (const element of elements) {
+      if (this.rendering.size >= limit) break;
+      mounts.push(this.take(element));
     }
     startTransition(() => mounts.forEach((mount) => mount()));
-  };
+  }
+
+  private take(element: Element) {
+    const mount = this.waiting.get(element)!;
+    this.waiting.delete(element);
+    this.visible.delete(element);
+    this.rendering.set(element, mount);
+    return mount;
+  }
 }
 
 export const MountQueueContext = createContext<MountQueue | null>(null);
@@ -91,10 +174,6 @@ export function useQueuedMount() {
         chrome: baseline - element.offsetHeight,
         anchored: false,
       };
-    }
-    if (distanceFromView(element) <= VIEW_MARGIN) {
-      setMounted(true);
-      return;
     }
     return queue.request(element, () => setMounted(true));
   }, [mounted, queue]);

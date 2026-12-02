@@ -1,6 +1,15 @@
-import { Activity, StrictMode, useLayoutEffect, useState } from "react";
+import {
+  Activity,
+  StrictMode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { MountQueue, MountQueueContext, useQueuedMount } from "../mount-queue";
+import { Widget } from "../Widget";
+import "../../../surface/containers.css";
 import {
   ReaderStateContext,
   ReaderStateStore,
@@ -11,9 +20,17 @@ const report = {
   anchor: 0,
   expected: [] as string[],
   firstFrame: [] as string[],
+  print: undefined as
+    { pendingBefore: boolean; nestedAfter: boolean } | undefined,
 };
-Object.assign(window, { queuedMountReport: report });
+declare global {
+  interface Window {
+    queuedMountReport: typeof report;
+  }
+}
+window.queuedMountReport = report;
 const parameters = new URLSearchParams(location.search);
+const longPage = parameters.has("scroll");
 
 function NestedComponent() {
   const queued = useQueuedMount();
@@ -68,6 +85,7 @@ function Component({ id }: { id: number }) {
 
 function Content() {
   useLayoutEffect(() => {
+    if (longPage) return;
     const scroller = document.querySelector<HTMLElement>(".container-page")!;
     if (scroller.querySelectorAll("[data-mounted]").length === 9) return;
     scroller.scrollTop = 1236;
@@ -100,7 +118,7 @@ function Content() {
         transformOrigin: "top left",
       }}
     >
-      {Array.from({ length: 8 }, (_, id) => (
+      {Array.from({ length: longPage ? 48 : 8 }, (_, id) => (
         <ReaderStateContext.Provider
           key={id}
           value={{ store, page: "queued-page", block: `component-${id}` }}
@@ -108,19 +126,75 @@ function Content() {
           <Component id={id} />
         </ReaderStateContext.Provider>
       ))}
+      {longPage && (
+        <ReaderStateContext.Provider
+          value={{ store, page: "queued-page", block: "chart" }}
+        >
+          <section data-chart="">
+            <Widget
+              kind="chart"
+              readOnly
+              data={{
+                title: "Queued chart",
+                type: "bar",
+                labels: ["A", "B"],
+                series: [{ name: "Series", values: [1, 2] }],
+                height: 350,
+              }}
+            />
+          </section>
+        </ReaderStateContext.Provider>
+      )}
     </div>
+  );
+}
+
+function PrintDuringMount({ queue }: { queue: MountQueue }) {
+  const [mounted, setMounted] = useState(false);
+  const placeholder = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = placeholder.current;
+    if (!element) return;
+    let printing = false;
+    return queue.request(element, () => {
+      setMounted(true);
+      if (printing) return;
+      printing = true;
+      queueMicrotask(() => {
+        const pendingBefore = element.isConnected;
+        window.dispatchEvent(new Event("beforeprint"));
+        report.print = {
+          pendingBefore,
+          nestedAfter: !!document.querySelector('[data-mounted="nested"]'),
+        };
+      });
+    });
+  }, [mounted, queue]);
+  return (
+    <section style={{ marginTop: "200vh" }}>
+      {mounted ? <NestedComponent /> : <div ref={placeholder} />}
+    </section>
   );
 }
 
 function Fixture() {
   const [queue] = useState(() => new MountQueue());
   const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const print = () => queue.flush();
+    window.addEventListener("beforeprint", print);
+    return () => window.removeEventListener("beforeprint", print);
+  }, [queue]);
   return (
     <>
       <button onClick={() => setVisible(!visible)}>Toggle page</button>
       <MountQueueContext.Provider value={queue}>
         <Activity mode={visible ? "visible" : "hidden"}>
-          <Content />
+          {parameters.has("print") ? (
+            <PrintDuringMount queue={queue} />
+          ) : (
+            <Content />
+          )}
         </Activity>
       </MountQueueContext.Provider>
     </>
