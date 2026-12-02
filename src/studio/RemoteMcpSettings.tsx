@@ -11,7 +11,9 @@ import {
   isTailscaleProvider,
 } from "../remote-mcp/client-setup";
 import {
+  isTailscaleHttpsPort,
   remoteMcpProviders,
+  tailscaleFunnelPorts,
   type RemoteMcpConfig,
   type RemoteMcpConnectionSummary,
   type RemoteMcpProvider,
@@ -123,11 +125,20 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
     (!Number.isInteger(config.port) ||
       config.port < 1024 ||
       config.port > 65535);
+  const invalidPrivateHttpsPort =
+    config?.provider === "tailscale-private" &&
+    config.httpsPort !== undefined &&
+    !isTailscaleHttpsPort(config.provider, config.httpsPort);
+  const portError = invalidPrivateHttpsPort
+    ? "invalidPrivateHttpsPort"
+    : invalidPort
+      ? "invalidPort"
+      : undefined;
   const availableAddress = state?.addresses.some((item) => item.address === config?.bindAddress);
   const missingAddress = !!config?.bindAddress && !availableAddress;
   const valid =
     !!config &&
-    !invalidPort &&
+    !portError &&
     (config.provider !== "lan" || !!availableAddress) &&
     (config.provider !== "cloudflare" ||
       (/^https:\/\/[^/]+\/?$/.test(config.publicUrl) &&
@@ -970,24 +981,47 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
                             <label htmlFor="remote-https-port">
                               {t("httpsPort")}
                             </label>
-                            <RemoteSelect
-                              id="remote-https-port"
-                              value={
-                                config.httpsPort ??
-                                (selected === "tailscale-private" ? 8443 : 443)
-                              }
-                              onChange={(event) =>
-                                change({
-                                  httpsPort: Number(event.target.value),
-                                })
-                              }
-                            >
-                              {[443, 8443, 10000].map((port) => (
-                                <option key={port} value={port}>
-                                  {port}
-                                </option>
-                              ))}
-                            </RemoteSelect>
+                            {selected === "tailscale-private" ? (
+                              <input
+                                id="remote-https-port"
+                                className="showai-input"
+                                type="number"
+                                min={1}
+                                max={65535}
+                                value={config.httpsPort ?? ""}
+                                placeholder={t("auto")}
+                                aria-invalid={invalidPrivateHttpsPort}
+                                aria-describedby={
+                                  invalidPrivateHttpsPort
+                                    ? portErrorId
+                                    : undefined
+                                }
+                                onChange={({ currentTarget }) =>
+                                  change({
+                                    httpsPort:
+                                      currentTarget.value === ""
+                                        ? undefined
+                                        : currentTarget.valueAsNumber,
+                                  })
+                                }
+                              />
+                            ) : (
+                              <RemoteSelect
+                                id="remote-https-port"
+                                value={config.httpsPort ?? 443}
+                                onChange={(event) =>
+                                  change({
+                                    httpsPort: Number(event.target.value),
+                                  })
+                                }
+                              >
+                                {tailscaleFunnelPorts.map((port) => (
+                                  <option key={port} value={port}>
+                                    {port}
+                                  </option>
+                                ))}
+                              </RemoteSelect>
+                            )}
                           </div>
                           {selected === "tailscale-private" && (
                             <div className="rm-field rm-short-field">
@@ -1000,8 +1034,7 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
                                 onChange={(event) =>
                                   change({
                                     privateAuth: event.target.value as
-                                      | "device"
-                                      | "oauth",
+                                      "device" | "oauth",
                                   })
                                 }
                               >
@@ -1082,12 +1115,11 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
                             {t(state.addresses.length ? "addressUnavailable" : "recoverAddress")}
                           </p>
                         )}
-                      {(selected === "lan" || selected === "cloudflare") &&
-                        invalidPort && (
-                          <p id={portErrorId} className="studio-form-error">
-                            {t("invalidPort")}
-                          </p>
-                        )}
+                      {portError && (
+                        <p id={portErrorId} className="studio-form-error">
+                          {t(portError)}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

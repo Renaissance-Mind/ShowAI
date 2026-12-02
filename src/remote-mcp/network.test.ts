@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { isLanAddress, tailscalePort } from "./network";
 import { validateRemoteMcpConfig } from "./manager";
+import { defaultRemoteMcpConfig } from "./types";
 
 test("LAN listeners accept private interface addresses and preserve existing Funnel configurations", () => {
   for (const address of [
@@ -40,20 +41,54 @@ test("LAN listeners accept private interface addresses and preserve existing Fun
   ).toThrow();
 });
 
-test("Serve and Funnel reserve unused HTTPS ports without replacing other foreground or background routes", () => {
-  expect(tailscalePort({})).toBe(443);
-  expect(tailscalePort({ TCP: { "443": {} } })).toBe(8443);
+test("private HTTPS reuses the saved port or finds another when Funnel and Serve routes occupy the defaults", () => {
+  const routes = {
+    TCP: { "8444": { HTTPS: true } },
+    Foreground: {
+      a: { TCP: { "443": { HTTPS: true } } },
+      b: { TCP: { "8443": { HTTPS: true } } },
+      c: { TCP: { "10000": { HTTPS: true } } },
+    },
+  };
+  expect(tailscalePort({}, "tailscale-private")).toBe(8443);
+  expect(tailscalePort(routes, "tailscale-private", 8443)).toBe(8445);
+  expect(tailscalePort(routes, "tailscale-private", 18443)).toBe(18443);
+  expect(() => tailscalePort(routes, "tailscale")).toThrow(/443.*8443.*10000/);
+});
+
+test("Funnel uses only its three supported HTTPS ports", () => {
+  expect(tailscalePort({}, "tailscale")).toBe(443);
+  expect(tailscalePort({}, "tailscale", 10000)).toBe(10000);
+  expect(tailscalePort({}, "tailscale", 18443)).toBe(443);
+  expect(tailscalePort({ TCP: { "443": {} } }, "tailscale")).toBe(8443);
   expect(
-    tailscalePort({ Foreground: { existing: { TCP: { "443": {} } } } }),
-  ).toBe(8443);
-  expect(
-    tailscalePort({
-      TCP: { "443": {} },
-      Foreground: { existing: { TCP: { "8443": {} } } },
-    }),
+    tailscalePort(
+      {
+        TCP: { "443": {} },
+        Foreground: { existing: { TCP: { "8443": {} } } },
+      },
+      "tailscale",
+    ),
   ).toBe(10000);
-  expect(tailscalePort({}, 10000)).toBe(10000);
+});
+
+test("the settings accept private HTTPS ports for both authentication methods and reject invalid or unsupported ports", () => {
+  const config = defaultRemoteMcpConfig("tailscale-private");
+  for (const privateAuth of ["device", "oauth"]) {
+    for (const httpsPort of [1, 443, 8443, 18443, 65535]) {
+      expect(
+        validateRemoteMcpConfig({ ...config, privateAuth, httpsPort })
+          .httpsPort,
+      ).toBe(httpsPort);
+    }
+  }
+  for (const httpsPort of [0, -1, 65536, 8443.5, "8443"]) {
+    expect(() => validateRemoteMcpConfig({ ...config, httpsPort })).toThrow();
+  }
   expect(() =>
-    tailscalePort({ TCP: { "443": {}, "8443": {}, "10000": {} } }),
-  ).toThrow(/already in use/);
+    validateRemoteMcpConfig({
+      ...defaultRemoteMcpConfig("tailscale"),
+      httpsPort: 18443,
+    }),
+  ).toThrow();
 });

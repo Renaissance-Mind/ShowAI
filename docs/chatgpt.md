@@ -38,7 +38,9 @@ For your own Cloudflare domain, choose **Cloudflare fixed domain**:
 
 The setup reuses the saved fixed-route port when available. If it is occupied, ShowAI reserves a different free port and takes you through updating the Cloudflare route. It never terminates the other program. Temporary Cloudflare and Tailscale Serve or Funnel connections forward the actual automatically assigned local port. The listener stays bound while its public URL is configured.
 
-For **Tailscale public access (Funnel)**, sign in to Tailscale and enable MagicDNS, HTTPS and Funnel permission. Serve and Funnel reserve an unused HTTPS port from 443, 8443 and 10000. Existing routes are preserved; stopping ShowAI stops only its own foreground connector. If all ports are occupied, the actual error is shown instead of replacing another service.
+Private Tailscale connections try the saved HTTPS port first, or 8443 for a new connection. If that port is in use, ShowAI selects another available port and saves it for the next connection. Use the address shown after connecting when configuring a client.
+
+For **Tailscale public access (Funnel)**, sign in to Tailscale and enable MagicDNS, HTTPS and Funnel permission. Funnel supports ports 443, 8443 and 10000. If all three are in use, ShowAI reports the conflict and preserves the existing routes.
 
 A failure stays at the connection step with retry and diagnostics. The address must pass the service check before client setup. Only a successful authenticated client call completes the flow.
 

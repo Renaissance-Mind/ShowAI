@@ -38,7 +38,9 @@ ChatGPT 网页从云端发起请求，需要公网地址。其他设备上运行
 
 固定域名优先复用上次保存的端口；端口被占用时，ShowAI 会保留另一个可用端口，并引导更新 Cloudflare 路由，不会结束占用端口的程序。临时 Cloudflare、Tailscale Serve 和 Funnel 转发程序自动分配的实际端口。配置公网地址期间，本机监听保持绑定。
 
-「Tailscale 公网（Funnel）」要求登录 Tailscale，启用 MagicDNS、HTTPS 和 Funnel 权限。Serve 与 Funnel 从 443、8443、10000 中选择未占用的 HTTPS 端口，保留已有路由；断开时只停止本次启动的前台连接器。三个端口全部占用时显示实际错误，不覆盖其他服务。
+「Tailscale 私网」优先使用已保存的 HTTPS 端口，新连接默认使用 8443。端口被占用时，ShowAI 会自动选择其他可用端口并保存，供下次连接使用。配置客户端时，复制连接成功后显示的地址。
+
+「Tailscale 公网（Funnel）」要求登录 Tailscale，启用 MagicDNS、HTTPS 和 Funnel 权限。Funnel 支持 443、8443 和 10000 三个端口。三个端口均被占用时，ShowAI 提示冲突并保留已有转发。
 
 失败时停留在连接步骤，提供重试与诊断。地址通过服务检查后才进入客户端配置，客户端实际调用成功后才显示接入完成。
 

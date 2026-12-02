@@ -12,6 +12,16 @@ export interface RemoteApprovalRequest {
 }
 export type RemoteMcpProvider =
   "lan" | "tailscale-private" | "cloudflare-quick" | "cloudflare" | "tailscale";
+export const tailscaleFunnelPorts: readonly number[] = [443, 8443, 10000];
+export const defaultPrivateHttpsPort = 8443;
+export function isTailscaleHttpsPort(
+  provider: RemoteMcpProvider,
+  port: number,
+) {
+  return provider === "tailscale-private"
+    ? Number.isInteger(port) && port >= 1 && port <= 65535
+    : tailscaleFunnelPorts.includes(port);
+}
 export interface PairingStatus {
   id: string;
   expiresAt: string;
@@ -92,7 +102,7 @@ export function defaultRemoteMcpConfig(
     executable: "",
     projects: [],
     ...(provider === "tailscale-private"
-      ? { httpsPort: 8443, privateAuth: "device" as const }
+      ? { httpsPort: defaultPrivateHttpsPort, privateAuth: "device" as const }
       : provider === "tailscale"
         ? { httpsPort: 443 }
         : {}),

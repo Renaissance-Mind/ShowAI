@@ -11,6 +11,7 @@ import { startMcpHttpServer, type McpWorkbench } from "../agent/mcp-http";
 import { FileStore, assertId } from "../core/store";
 import {
   defaultRemoteMcpConfig,
+  isTailscaleHttpsPort,
   type RemoteMcpConfig,
   type RemoteMcpStatus,
   type RemoteMcpProvider,
@@ -52,7 +53,8 @@ export function validateRemoteMcpConfig(value: unknown): RemoteMcpConfig {
     (c.privateAuth !== undefined &&
       (c.provider !== "tailscale-private" ||
         !["device", "oauth"].includes(c.privateAuth))) ||
-    (c.httpsPort !== undefined && ![443, 8443, 10000].includes(c.httpsPort)) ||
+    (c.httpsPort !== undefined &&
+      !isTailscaleHttpsPort(c.provider, c.httpsPort)) ||
     (c.executable && !isAbsolute(c.executable)) ||
     (c.access !== undefined && !["all", "selected"].includes(c.access)) ||
     (c.chatgptAppId !== undefined &&
@@ -141,10 +143,7 @@ export class RemoteMcpManager {
       toolsDirectory?: string;
       workbench?: () => McpWorkbench;
       onApprovalRequest?(name: string): void;
-      reserveHttpsPort?: (
-        config: Parameters<typeof tailscalePort>[0],
-        preferred?: number,
-      ) => number;
+      reserveHttpsPort?: typeof tailscalePort;
       releaseHttpsPort?: () => void;
     },
   ) {
@@ -538,9 +537,11 @@ export class RemoteMcpManager {
           ? await tailnetDeviceTransport(executable, state.Self)
           : undefined;
       for (;;) {
-        httpsPort = this.options.reserveHttpsPort
-          ? this.options.reserveHttpsPort(existing, c.httpsPort)
-          : tailscalePort(existing, c.httpsPort);
+        httpsPort = (this.options.reserveHttpsPort ?? tailscalePort)(
+          existing,
+          c.provider,
+          c.httpsPort,
+        );
         origin = `https://${String(state.Self.DNSName).replace(/\.$/, "")}${httpsPort === 443 ? "" : `:${httpsPort}`}`;
         this.config = { ...c, httpsPort };
         if (!device) break;
@@ -554,7 +555,12 @@ export class RemoteMcpManager {
           });
           break;
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE")
+          const cause = error as NodeJS.ErrnoException;
+          if (
+            cause.syscall !== "listen" ||
+            (cause.code !== "EADDRINUSE" &&
+              !(cause.code === "EACCES" && httpsPort < 1024))
+          )
             throw error;
           existing.TCP = { ...existing.TCP, [httpsPort]: {} };
         }

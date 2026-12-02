@@ -29,6 +29,9 @@ export default defineMessages("remoteConnections", {
     "selectedScope": "已选 {count} 个项目",
     "allScope": "全部项目 · 读取、编辑和新建",
     "invalidPort": "请输入 1024 至 65535 的端口，留空时自动选择。",
+    invalidPrivateHttpsPort: "请输入 1 至 65535 的 HTTPS 端口，留空时自动选择。",
+    privatePortsBusy: "没有可自动分配的私网 HTTPS 端口。请在网络设置中指定可用端口。",
+    funnelPortsBusy: "Tailscale 公网连接支持的 443、8443 和 10000 端口均已占用。释放一个闲置连接占用的端口后重试。",
     "generateRoute": "生成回源地址",
     "fixedDomainSteps": "生成回源地址，在 Cloudflare 中将隧道指向该地址，然后填写公网域名和隧道令牌。",
     "recoverAddress": "连接 Wi-Fi 或以太网后刷新地址。",
@@ -192,7 +195,7 @@ export default defineMessages("remoteConnections", {
     "guide.lan":
       "选择客户端在同一局域网内可访问的 IP 地址。端口留空时自动分配。",
     "guide.tailscale-private":
-      "1. 本机与远程设备需登录同一 Tailscale 账号；\n2. 打开 Tailscale 控制台的 DNS 页面，确保开启 MagicDNS 与 HTTPS 证书支持；\n3. 选择下方 HTTPS 端口与鉴权方式，然后前往第 3 步开启连接。",
+      "1. 本机与远程设备需登录同一 Tailscale 账号；\n2. 打开 Tailscale 控制台的 DNS 页面，确保开启 MagicDNS 与 HTTPS 证书支持；\n3. 确认鉴权方式，在第 3 步开启连接。HTTPS 端口被占用时会自动换用其他端口。",
     "guide.tailscale":
       "1. 在 Tailscale 控制台的 DNS 页面开启 MagicDNS 与 HTTPS 证书支持；\n2. 在访问控制规则中为当前设备开启 funnel 权限，使公网 HTTPS 请求转发到本机；\n3. 选好 HTTPS 端口后前往第 3 步开启连接。",
     "guide.cloudflare-quick":
@@ -229,6 +232,9 @@ export default defineMessages("remoteConnections", {
     "selectedScope": "{count} projects selected",
     "allScope": "All projects · read, edit and create",
     "invalidPort": "Enter a port between 1024 and 65535, or leave blank to select it automatically.",
+    invalidPrivateHttpsPort: "Enter an HTTPS port between 1 and 65535, or leave it blank to select one automatically.",
+    privatePortsBusy: "No private HTTPS port is available for automatic selection. Choose an available port in network settings.",
+    funnelPortsBusy: "Tailscale Funnel ports 443, 8443 and 10000 are all in use. Free a port used by an inactive connection and retry.",
     "generateRoute": "Generate origin address",
     "fixedDomainSteps": "Generate the origin address and point the tunnel at it in Cloudflare, then enter the public hostname and tunnel token.",
     "recoverAddress": "Connect to Wi-Fi or Ethernet, then refresh the addresses.",
@@ -396,7 +402,7 @@ export default defineMessages("remoteConnections", {
     "guide.lan":
       "Choose an IP address your client can reach on the same network. Leave the port blank to assign one automatically.",
     "guide.tailscale-private":
-      "1. Sign in to the same Tailscale network on this computer and your client device.\n2. In the Tailscale console DNS settings, enable MagicDNS and HTTPS certificates.\n3. Pick an HTTPS port and authentication mode below, then start in Step 3.",
+      "1. Sign in to the same Tailscale network on this computer and your client device.\n2. In the Tailscale console DNS settings, enable MagicDNS and HTTPS certificates.\n3. Choose the authentication mode and start the connection in Step 3. ShowAI selects another HTTPS port if the preferred port is busy.",
     "guide.tailscale":
       "1. In the Tailscale console DNS settings, enable MagicDNS and HTTPS certificates.\n2. In access controls, allow funnel for this device to expose public HTTPS.\n3. Pick an HTTPS port below, then start in Step 3.",
     "guide.cloudflare-quick":
