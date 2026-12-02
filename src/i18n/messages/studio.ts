@@ -2,6 +2,7 @@ import { defineMessages } from "../index";
 
 export default defineMessages("studio", {
   "zh-CN": {
+    openingPage: "正在打开「{title}」",
     "scope.builtin": "内置",
     "scope.global": "全局",
     "scope.published": "已发布",
@@ -265,6 +266,7 @@ export default defineMessages("studio", {
     "icon.processing": "处理中…",
   },
   en: {
+    openingPage: "Opening “{title}”",
     selectPages: "Select",
     selectPage: "Select “{title}”",
     selectedPages: "{count} selected",

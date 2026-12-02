@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { CoreError, type PageRecord } from "./model";
 import type { ShowDocument } from "../types";
 import type { SyncConfiguration } from "../sync/protocol";
+import type { HistoryEntry } from "./history-model";
 import { previewPageMerge } from "./page-merge";
 import { canCommitPageMerge } from "./page-merge-model";
 import { retainSyncConflicts } from "../sync/conflict-retention";
@@ -17,12 +18,8 @@ import { serializeArtifact } from "../portable/validation.mjs";
 export async function remoteSaveOrigin(
   home: string,
   projectId: string,
-  current: PageRecord,
+  origin: HistoryEntry["syncOrigin"],
 ) {
-  const library = versionedLibrary(home);
-  if (!library || !current.revision) return null;
-  const entry = await library.entryAt(current.revision),
-    origin = entry.syncOrigin;
   if (!origin) return null;
   const bytes = await readLibraryBytes(
     home,
@@ -48,9 +45,11 @@ export async function preserveRemoteSave(
   baseHash: string,
   baseRevision?: string,
 ): Promise<PageRecord | null> {
-  const source = await remoteSaveOrigin(home, projectId, current),
-    library = versionedLibrary(home);
-  if (!source || !library || !baseRevision) return null;
+  const library = versionedLibrary(home);
+  if (!library || !baseRevision || !current.revision) return null;
+  const entry = await library.entryAt(current.revision);
+  const source = await remoteSaveOrigin(home, projectId, entry.syncOrigin);
+  if (!source) return null;
   const baseDocument =
     (await new EditorDrafts(home).baseline(
       projectId,

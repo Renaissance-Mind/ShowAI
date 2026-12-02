@@ -39,6 +39,7 @@ function sameStudioView(previous: StudioView, next: StudioView) {
   const b = next.workspace;
   if (
     a.active !== b.active ||
+    a.opening !== b.opening ||
     a.activeView !== b.activeView ||
     a.previewView !== b.previewView ||
     a.views !== b.views ||
@@ -86,6 +87,7 @@ export function usePage(home?: string) {
     sessionStorage.setItem("showai:editor-client", clientId);
     sessionsRef.current = new PageSessions({
       clientId,
+      flushInlineInk: () => window.showai?.inlineInk?.flush(),
       externalChanges: workbenchCapabilities().externalChanges,
       invoke: desktop.invoke,
     });
@@ -174,33 +176,25 @@ export function usePage(home?: string) {
     [sessions, flush],
   );
   const open = useCallback(
-    async (
+    (
       projectId: string,
       pageId: string,
       tabId?: string,
       initial?: LoadedPage,
-    ) =>
-      (await flushOrDefer()) &&
-      sessions.open(projectId, pageId, tabId, initial),
-    [sessions, flushOrDefer],
+    ) => sessions.open(projectId, pageId, tabId, initial),
+    [sessions],
   );
   const prepare = useCallback(
-    async (projectId: string, pageId: string) =>
-      (await flushOrDefer()) ? sessions.prepare(projectId, pageId) : null,
-    [sessions, flushOrDefer],
+    (projectId: string, pageId: string, tabId: string) =>
+      sessions.prepare(projectId, pageId, tabId),
+    [sessions],
   );
-  const leave = useCallback(
-    async () => (await flushOrDefer()) && sessions.leave(),
-    [sessions, flushOrDefer],
-  );
+  const leave = useCallback(() => sessions.leave(), [sessions]);
   const clear = useCallback(
     async () => (await flushOrDefer()) && sessions.clear(),
     [sessions, flushOrDefer],
   );
-  const prepareClear = useCallback(
-    async () => ((await flushOrDefer()) ? sessions.prepareClear() : null),
-    [sessions, flushOrDefer],
-  );
+  const prepareClear = useCallback(() => sessions.prepareClear(), [sessions]);
   const reload = useCallback(
     () => sessions.getSnapshot().active?.reload() ?? Promise.resolve(),
     [sessions],
@@ -260,6 +254,7 @@ export function usePage(home?: string) {
   const live = () => sessions.getSnapshot().active?.getSnapshot() ?? empty;
   return {
     ...state,
+    opening: sessions.getSnapshot().opening,
     get draft() {
       return live().draft;
     },

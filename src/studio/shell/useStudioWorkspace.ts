@@ -167,7 +167,7 @@ export function useStudioWorkspace({
       const target = entry.location;
       const show =
         target.view === "page" && target.projectId && target.pageId
-          ? await page.prepare(target.projectId, target.pageId)
+          ? await page.prepare(target.projectId, target.pageId, tabId)
           : await page.prepareClear();
       if (!show) {
         if (page.status === "error") draftHeld();

@@ -384,18 +384,23 @@ export function useStudioRouter({
         folderId = params.get("folder"),
         block = params.get("block"),
         blocks = block ? [block] : (params.get("blocks") ?? "").split(",").filter(Boolean);
-      await verification;
+      const openLinkedPage = async () => {
+        if (!projectId || !pageId) return;
+        page.sessions.setHome(appInfo.home);
+        if (!(await page.open(projectId, pageId, workspace.activeId))) return;
+        selectedRef.current = projectId;
+        setSelectedProject(projectId);
+        setView("page");
+        void loadCatalog().catch(report);
+        if (blocks.length) revealPageBlocks(blocks, capabilities.singlePage);
+      };
+      await Promise.all([verification, openLinkedPage()]);
       if (projectId) {
         selectedRef.current = projectId;
         setSelectedProject(projectId);
         setExpandedProjects((current) => ({ ...current, [projectId]: true }));
         const loaded = await loadProjectContents(projectId);
         if (pageId) {
-          if (await page.open(projectId, pageId, workspace.activeId)) {
-            setView("page");
-            void loadCatalog().catch(report);
-            if (blocks.length) revealPageBlocks(blocks, capabilities.singlePage);
-          }
           const parentId =
             loaded.pages.find((item) => item.id === pageId)?.parentId ?? null;
           setSelectedFolder(parentId);
@@ -431,6 +436,7 @@ export function useStudioRouter({
   }>(null!);
   const router = useRef<LatestRequest>(null!);
   router.current ??= new LatestRequest({
+    supersede: () => page.sessions.cancelOpening(),
     start: () => {
       routingRef.current = true;
       setRouting(true);
@@ -603,14 +609,13 @@ export function useStudioRouter({
   ) {
     const workspace = workspaceRef.current;
     if (!projectId) return false;
-    const show = await page.prepare(projectId, id);
+    const show = await page.prepare(projectId, id, workspace.activeId);
     if (!show) return page.status === "error" ? draftHeld() : false;
     if (!latest()) return false;
     if (show(workspace.activeId)) {
       selectedRef.current = projectId;
       setSelectedProject(projectId);
       setExpandedProjects((current) => ({ ...current, [projectId]: true }));
-      setView("page");
       const loaded = contents[projectId];
       const parentId =
         page.sessions.getSnapshot().active?.getSnapshot().draft?.parentId ??

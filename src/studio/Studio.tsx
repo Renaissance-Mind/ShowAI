@@ -52,6 +52,7 @@ import { useDialogState, useSaveConflictDialog } from "./shell/useDialogState";
 import { useMenuState } from "./shell/menus/useMenuState";
 import { useDirectory } from "./shell/useDirectory";
 import { useStudioRouter } from "./shell/useStudioRouter";
+import { loadRichTextEditor } from "../components/rich-text/load-editor";
 import { usePageActions } from "./shell/usePageActions";
 import { useLibraryEdits } from "./shell/useLibraryEdits";
 import { useLibraryMoves } from "./shell/useLibraryMoves";
@@ -140,6 +141,21 @@ export default function Studio() {
   } | null>(null);
   const appearance = useAppearancePreference();
   const page = usePage(info?.home);
+  const openingPage = page.opening;
+  const openingTitle = openingPage
+    ? contents[openingPage.projectId]?.pages.find(
+        (item) => item.id === openingPage.pageId,
+      )?.title
+    : undefined;
+  const preloadEditor =
+    !!openingPage &&
+    syncOverview.markers.get(openingPage.projectId) !== "readOnly";
+  useEffect(() => {
+    if (preloadEditor)
+      void loadRichTextEditor().catch((error: unknown) =>
+        console.warn("Could not preload the page editor", error),
+      );
+  }, [preloadEditor]);
   const { deferConflict } = useSaveConflictDialog({
     route,
     page,
@@ -565,7 +581,7 @@ export default function Studio() {
             !!newMenu ||
             !!contextMenu?.anchor.closest(".studio-sidebar")
           }
-          switchingTab={workspace.switching || routing}
+          switchingTab={(workspace.switching || routing) && !page.opening}
           navigation={
             <StudioSidebar
               feedback={feedback}
@@ -743,7 +759,16 @@ export default function Studio() {
                 primaryTitle={page.draft?.title || tc("untitled")}
                 focusedPane={focusedSplitPane}
                 onFocusPane={setFocusedSplitPane}
-                primary={
+                primary={<>
+                  {page.opening && (
+                    <div
+                      className="studio-page-opening"
+                      role="status"
+                      data-opening-page={page.opening.pageId}
+                    >
+                      <span>{openingTitle ? t("openingPage", { title: openingTitle }) : tc("opening")}</span>
+                    </div>
+                  )}
                   <StudioViews
                     feedback={feedback}
                     library={library}
@@ -766,7 +791,7 @@ export default function Studio() {
                     assistant={assistant}
                     contentCreationDisabled={contentCreationDisabled}
                   />
-                }
+                </>}
                 secondary={
                   <div ref={secondaryScrollRef} className="studio-scroll has-page-surface">
                     <PageWorkspace
