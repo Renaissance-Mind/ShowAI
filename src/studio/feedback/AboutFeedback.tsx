@@ -128,11 +128,16 @@ function ProductUpdateControl({ info }: { info: DesktopInfo | null }) {
           className="feedback-update-status"
           role={error && !reason ? "alert" : "status"}
         >
-          {reason
-            ? t(`update.${reason}`)
-            : error
-              ? t("update.failed", { message: error })
-              : t("update.checking")}
+          {reason ? (
+            t(`update.${reason}`)
+          ) : error ? (
+            t("update.failed", { message: error })
+          ) : (
+            <span className="settings-loading-inline">
+              <Loader2 size={13} className="studio-spin" aria-hidden="true" />
+              {t("update.checking")}
+            </span>
+          )}
         </p>
         {reason === "missingFeed" && (
           <a
@@ -211,7 +216,9 @@ function ProductUpdateControl({ info }: { info: DesktopInfo | null }) {
           <button
             className="settings-button"
             type="button"
-            onClick={() => act("appUpdate:download", { version: state.version })}
+            onClick={() =>
+              act("appUpdate:download", { version: state.version })
+            }
           >
             {t("update.retryDownload")}
           </button>
@@ -301,7 +308,12 @@ function PluginRows({ home }: { home: string }) {
     return (
       <div className="settings-row feedback-info-row">
         <dt>{t("info.plugins")}</dt>
-        <dd>{t("plugins.checking")}</dd>
+        <dd>
+          <span className="settings-loading-inline" role="status">
+            <Loader2 size={13} className="studio-spin" aria-hidden="true" />
+            {t("plugins.checking")}
+          </span>
+        </dd>
       </div>
     );
   return (
@@ -400,7 +412,10 @@ export function AboutFeedback({
   };
   return (
     <div className="feedback-about">
-      <div id="feedback-product-card" className="settings-card feedback-product-card">
+      <div
+        id="feedback-product-card"
+        className="settings-card feedback-product-card"
+      >
         <div className="settings-product">
           <img
             className="settings-product-symbol"

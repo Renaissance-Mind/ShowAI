@@ -324,7 +324,11 @@ export default function AccountLogin({
               type="submit"
               className="settings-button sync-primary sync-login-submit"
               disabled={busy || !ready}
+              aria-busy={busy}
             >
+              {busy && (
+                <Loader2 size={13} className="studio-spin" aria-hidden="true" />
+              )}
               {busy
                 ? t("processing")
                 : f(register ? "auth.registerSubmit" : "auth.submit")}

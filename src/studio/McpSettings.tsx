@@ -14,8 +14,9 @@ import {
 } from "../plugin/launch-snippets";
 import { useNotify } from "../problems/toast-context";
 import type { RemoteMcpStatus } from "../remote-mcp/types";
-import { RefreshCw } from "../ui/icons";
+import { Loader2, RefreshCw } from "../ui/icons";
 import Select from "../ui/Select";
+import { PendingNotice } from "../ui/PendingNotice";
 import { RuntimeRegistration } from "./PluginInstallSettings";
 import { SettingsPath } from "./SettingsPath";
 
@@ -82,7 +83,7 @@ function CallHistory({
             {error}
           </p>
         ) : !page ? (
-          <p role="status">{t("loading")}</p>
+          <PendingNotice label={t("loading")} lines={3} minHeight={160} />
         ) : !page.records.length ? (
           <p>{t(transport ? "filteredEmpty" : "empty")}</p>
         ) : (
@@ -186,24 +187,31 @@ export default function McpSettings({
   const [remoteError, setRemoteError] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
+  const [repairing, setRepairing] = useState(false);
   const [format, setFormat] = useState<LaunchSnippetKind>("json");
   useEffect(() => {
     let active = true;
     setError("");
+    setRefreshing(true);
     void Promise.all([
       desktop.invoke<RuntimeRegistrationStatus>("plugins:runtime"),
       desktop.invoke<McpLogSettings>("mcp:settings"),
-    ]).then(
-      ([status, settings]) => {
-        if (active) {
-          setRuntime(status);
-          setLogs(settings);
-        }
-      },
-      (reason) => {
-        if (active) setError(errorMessage(reason));
-      },
-    );
+    ])
+      .then(
+        ([status, settings]) => {
+          if (active) {
+            setRuntime(status);
+            setLogs(settings);
+          }
+        },
+        (reason) => {
+          if (active) setError(errorMessage(reason));
+        },
+      )
+      .finally(() => {
+        if (active) setRefreshing(false);
+      });
     if (info.mode === "desktop") {
       setRemoteError("");
       void desktop.invoke<RemoteMcpStatus>("remoteMcp:status").then(
@@ -245,10 +253,15 @@ export default function McpSettings({
           <button
             type="button"
             className="settings-button"
-            disabled={busy}
+            disabled={busy || refreshing}
+            aria-busy={refreshing}
             onClick={refresh}
           >
-            <RefreshCw size={13} aria-hidden="true" />
+            <RefreshCw
+              size={13}
+              className={refreshing ? "studio-spin" : undefined}
+              aria-hidden="true"
+            />
             {t("check")}
           </button>
         </div>
@@ -257,15 +270,17 @@ export default function McpSettings({
             <RuntimeRegistration
               runtime={runtime}
               busy={busy}
-              onRepair={() =>
+              pending={repairing}
+              onRepair={() => {
+                setRepairing(true);
                 void change(async () => {
                   setRuntime(
                     await desktop.invoke<RuntimeRegistrationStatus>(
                       "plugins:repairRuntime",
                     ),
                   );
-                })
-              }
+                }).finally(() => setRepairing(false));
+              }}
             />
           ) : (
             <div className="settings-row">
@@ -278,10 +293,21 @@ export default function McpSettings({
                     </span>
                   )}
                 </h3>
-                <p>
-                  {runtime
-                    ? `v${runtime.current.version} · ${t("onDemand")}`
-                    : error || t("loading")}
+                <p role={!runtime && !error ? "status" : undefined}>
+                  {runtime ? (
+                    `v${runtime.current.version} · ${t("onDemand")}`
+                  ) : error ? (
+                    error
+                  ) : (
+                    <span className="settings-loading-inline">
+                      <Loader2
+                        size={13}
+                        className="studio-spin"
+                        aria-hidden="true"
+                      />
+                      {t("loading")}
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
@@ -294,7 +320,14 @@ export default function McpSettings({
                   {remoteError ? (
                     <span role="alert">{remoteError}</span>
                   ) : !remote ? (
-                    t("loading")
+                    <span className="settings-loading-inline" role="status">
+                      <Loader2
+                        size={13}
+                        className="studio-spin"
+                        aria-hidden="true"
+                      />
+                      {t("loading")}
+                    </span>
                   ) : (
                     [
                       running

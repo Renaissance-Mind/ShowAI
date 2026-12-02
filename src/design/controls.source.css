@@ -166,7 +166,11 @@
 }
 
 /* Keep one arrow even where a compact layout supplies its own padding or background. */
-.showai-select:not(.showai-custom-select):not([multiple]):is(:not([size]), [size="0"], [size="1"]) {
+.showai-select:not(.showai-custom-select):not([multiple]):is(
+    :not([size]),
+    [size="0"],
+    [size="1"]
+  ) {
   --arrow-arm: calc(var(--select-arrow-size, 12px) / 2);
   --arrow-edge: var(--select-arrow-inset, 12px);
   --arrow-ink: var(--muted, #646a75);
@@ -299,6 +303,13 @@
 ):is(:disabled, [aria-disabled="true"]) {
   cursor: not-allowed;
   opacity: 0.55;
+}
+:is(.showai-button, .studio-button, .settings-button, .rm-button):is(
+    :disabled,
+    [aria-disabled="true"]
+  )[aria-busy="true"] {
+  cursor: progress;
+  opacity: 1;
 }
 @media (prefers-reduced-motion: no-preference) {
   :is(

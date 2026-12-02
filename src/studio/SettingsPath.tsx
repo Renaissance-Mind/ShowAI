@@ -1,17 +1,19 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, Folder } from "../ui/icons";
+import { Check, Copy, Folder, Loader2 } from "../ui/icons";
 
 export function SettingsPath({
   value,
   copyLabel,
   copiedLabel,
   disabled = false,
+  pending = false,
   onCopy,
 }: {
   value: string;
   copyLabel: string;
   copiedLabel?: string;
   disabled?: boolean;
+  pending?: boolean;
   onCopy: () => Promise<unknown> | boolean | void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -21,8 +23,12 @@ export function SettingsPath({
     return () => window.clearTimeout(timer);
   }, [copied]);
   return (
-    <div className="settings-path">
-      <Folder size={15} aria-hidden="true" />
+    <div className="settings-path" aria-busy={pending || undefined}>
+      {pending ? (
+        <Loader2 size={15} className="studio-spin" aria-hidden="true" />
+      ) : (
+        <Folder size={15} aria-hidden="true" />
+      )}
       <code>{value}</code>
       <button
         type="button"
@@ -30,7 +36,7 @@ export function SettingsPath({
         data-copied={copied ? "true" : undefined}
         aria-label={copied && copiedLabel ? copiedLabel : copyLabel}
         title={copied && copiedLabel ? copiedLabel : copyLabel}
-        disabled={disabled}
+        disabled={disabled || pending}
         onClick={() => {
           void Promise.resolve(onCopy()).then(
             (result) => {

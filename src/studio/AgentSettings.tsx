@@ -153,6 +153,9 @@ export default function AgentSettings({
   const [status, setStatus] = useState<AgentHostStatus | null>(null);
   const notify = useNotify();
   const [busy, setBusy] = useState(false),
+    [pendingAction, setPendingAction] = useState<
+      "rescan" | "models" | "test" | null
+    >(null),
     [error, setError] = useState("");
   const [adding, setAdding] = useSessionDraft("agent-settings.adding", false);
   const [editing, setEditing] = useSessionDraft<ModelSource | null>(
@@ -255,17 +258,23 @@ export default function AgentSettings({
       clearInterval(timer);
     };
   }, [agentScan, refresh, update, statusError]);
-  const action = (work: () => Promise<void>) => async () => {
-    setBusy(true);
-    setError("");
-    try {
-      await work();
-    } catch (error) {
-      setError(errorMessage(error));
-    } finally {
-      if (mounted.current) setBusy(false);
-    }
-  };
+  const action =
+    (work: () => Promise<void>, pending?: "rescan" | "models" | "test") =>
+    async () => {
+      setBusy(true);
+      setPendingAction(pending ?? null);
+      setError("");
+      try {
+        await work();
+      } catch (error) {
+        setError(errorMessage(error));
+      } finally {
+        if (mounted.current) {
+          setBusy(false);
+          setPendingAction(null);
+        }
+      }
+    };
   const change = async (values: Partial<Configuration>) => {
     if (!settingsRef.current) return;
     update(
@@ -371,11 +380,7 @@ export default function AgentSettings({
       <div className="agent-settings">
         <AgentExecutionPicker onChange={executionChanged} disabled={busy} />
         {error ? (
-          <div
-            role="alert"
-            className="settings-callout"
-            data-tone="error"
-          >
+          <div role="alert" className="settings-callout" data-tone="error">
             <CircleAlert size={16} aria-hidden="true" />
             <span>{error}</span>
             <button
@@ -438,8 +443,9 @@ export default function AgentSettings({
           <h3>
             {presetName(
               editing.provider,
-              sourcePresets.find((preset) => preset.provider === editing.provider)
-                ?.name ?? editing.name,
+              sourcePresets.find(
+                (preset) => preset.provider === editing.provider,
+              )?.name ?? editing.name,
             )}
           </h3>
         </div>
@@ -545,6 +551,7 @@ export default function AgentSettings({
               className="settings-button"
               type="button"
               disabled={busy}
+              aria-busy={busy && pendingAction === "models"}
               onClick={action(async () => {
                 setModels(
                   await desktop.invoke("agent:models", {
@@ -552,8 +559,11 @@ export default function AgentSettings({
                   }),
                 );
                 notify(t("toast.modelsLoaded"));
-              })}
+              }, "models")}
             >
+              {busy && pendingAction === "models" && (
+                <Loader2 size={13} className="studio-spin" aria-hidden="true" />
+              )}
               {t("fetchModels")}
             </button>
           )}
@@ -780,13 +790,24 @@ export default function AgentSettings({
                       type="button"
                       className="settings-button"
                       disabled={busy || !agentScan}
-                      onClick={action(async () =>
-                        update(
-                          await desktop.invoke<AgentHostStatus>("agent:scan"),
-                        ),
+                      aria-busy={busy && pendingAction === "rescan"}
+                      onClick={action(
+                        async () =>
+                          update(
+                            await desktop.invoke<AgentHostStatus>("agent:scan"),
+                          ),
+                        "rescan",
                       )}
                     >
-                      <RefreshCw size={13} />
+                      <RefreshCw
+                        size={13}
+                        className={
+                          busy && pendingAction === "rescan"
+                            ? "studio-spin"
+                            : undefined
+                        }
+                        aria-hidden="true"
+                      />
                       {t("rescan")}
                     </button>
                   </div>
@@ -800,17 +821,24 @@ export default function AgentSettings({
                         <article
                           className="agent-card"
                           key={agent.id}
-                          data-selected={status.settings.localAgent === agent.id}
+                          data-selected={
+                            status.settings.localAgent === agent.id
+                          }
                           data-unavailable={!agent.path}
                         >
                           <label>
                             <AgentBrandIcon brand={agent.id} />
                             <span className="agent-card-name">
                               <strong>{agent.name}</strong>
-                              <small>{agent.version || t("notInstalled")}</small>
+                              <small>
+                                {agent.version || t("notInstalled")}
+                              </small>
                             </span>
                             {status.settings.localAgent === agent.id && (
-                              <span className="settings-badge" data-tone="accent">
+                              <span
+                                className="settings-badge"
+                                data-tone="accent"
+                              >
                                 {t("current")}
                               </span>
                             )}
@@ -823,7 +851,9 @@ export default function AgentSettings({
                               checked={status.settings.localAgent === agent.id}
                               disabled={!agent.path || busy}
                               onChange={(event) => {
-                                if (document.activeElement === event.currentTarget)
+                                if (
+                                  document.activeElement === event.currentTarget
+                                )
                                   choiceFocusRef.current = event.currentTarget;
                                 void action(() =>
                                   change({ localAgent: agent.id }),
@@ -832,7 +862,9 @@ export default function AgentSettings({
                             />
                           </label>
                           {agent.detail && (
-                            <p id={`agent-detail-${agent.id}`}>{agent.detail}</p>
+                            <p id={`agent-detail-${agent.id}`}>
+                              {agent.detail}
+                            </p>
                           )}
                           <div className="agent-card-footer">
                             <span
@@ -860,8 +892,16 @@ export default function AgentSettings({
                               className="settings-button"
                               aria-label={t("testAgent", { name: agent.name })}
                               disabled={!agent.path || busy || hasRunning}
-                              onClick={action(() => test(agent.id))}
+                              aria-busy={busy && pendingAction === "test"}
+                              onClick={action(() => test(agent.id), "test")}
                             >
+                              {busy && pendingAction === "test" && (
+                                <Loader2
+                                  size={13}
+                                  className="studio-spin"
+                                  aria-hidden="true"
+                                />
+                              )}
                               {t("testConnection")}
                             </button>
                           </div>
@@ -895,7 +935,10 @@ export default function AgentSettings({
                     className="settings-card-section"
                     aria-labelledby="agent-runtime-title"
                   >
-                    <h3 id="agent-runtime-title" className="agent-subblock-title">
+                    <h3
+                      id="agent-runtime-title"
+                      className="agent-subblock-title"
+                    >
                       {t("runtime")}
                     </h3>
                     <div className="settings-row settings-row-compact">
@@ -1141,7 +1184,9 @@ export default function AgentSettings({
                               type="button"
                               className="settings-button"
                               onClick={action(async () =>
-                                update(await desktop.invoke("agent:cancelAuth")),
+                                update(
+                                  await desktop.invoke("agent:cancelAuth"),
+                                ),
                               )}
                             >
                               {t("cancelAuth")}
@@ -1204,9 +1249,7 @@ export default function AgentSettings({
               aria-label={t("modelName")}
             >
               {status.settings.sources
-                .filter(
-                  (source) => source.apiKeyPresent || source.planEnabled,
-                )
+                .filter((source) => source.apiKeyPresent || source.planEnabled)
                 .map((source) => (
                   <article
                     className="device-model-card"
@@ -1283,10 +1326,7 @@ export default function AgentSettings({
             ) : (
               <>
                 <p className="settings-help">{t("addSourceHint")}</p>
-                <div
-                  className="agent-presets"
-                  aria-label={t("addModelSource")}
-                >
+                <div className="agent-presets" aria-label={t("addModelSource")}>
                   {sourcePresets
                     .filter((preset) =>
                       deviceExecution
@@ -1328,11 +1368,7 @@ export default function AgentSettings({
       )}
 
       {taskId && activeTask && (
-        <Dialog
-          title={t("testResultTitle")}
-          wide
-          onClose={() => setTaskId("")}
-        >
+        <Dialog title={t("testResultTitle")} wide onClose={() => setTaskId("")}>
           <div className="studio-dialog-body">
             <TaskResult
               task={activeTask}
@@ -1373,14 +1409,8 @@ export default function AgentSettings({
           <div className="settings-card">
             {(
               [
-                [
-                  "taskWorkspace",
-                  status.workspaceRoot,
-                ],
-                [
-                  "credentialRoot",
-                  status.credentialRoot,
-                ],
+                ["taskWorkspace", status.workspaceRoot],
+                ["credentialRoot", status.credentialRoot],
               ] as const
             ).map(([labelKey, directory]) => (
               <div className="settings-card-section" key={labelKey}>

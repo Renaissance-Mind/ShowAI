@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { CircleAlert, Loader2, RefreshCw } from "../ui/icons";
 import { desktop, errorMessage } from "../host/bridge";
 import Dialog from "../ui/Dialog";
+import { PendingNotice } from "../ui/PendingNotice";
 import type {
   LibraryStorage,
   CleanupPlan,
@@ -42,6 +43,9 @@ export default function LibrarySpace({ home }: { home: string }) {
   const notify = useNotify();
   const [plan, setPlan] = useState<CleanupPlan | null>(null),
     [busy, setBusy] = useState(false),
+    [pendingAction, setPendingAction] = useState<
+      "cleanup" | "integrity" | null
+    >(null),
     [analyzing, setAnalyzing] = useState(false),
     [showProjects, setShowProjects] = useState(false),
     [error, setError] = useState("");
@@ -65,8 +69,13 @@ export default function LibrarySpace({ home }: { home: string }) {
       active = false;
     };
   }, [refresh]);
-  async function run(action: () => Promise<void>, refreshAfter = true) {
+  async function run(
+    action: () => Promise<void>,
+    refreshAfter = true,
+    pending?: "cleanup" | "integrity",
+  ) {
     setBusy(true);
+    setPendingAction(pending ?? null);
     setError("");
     try {
       await action();
@@ -75,6 +84,7 @@ export default function LibrarySpace({ home }: { home: string }) {
       setError(errorMessage(reason));
     } finally {
       setBusy(false);
+      setPendingAction(null);
     }
   }
   function analyzeProjects() {
@@ -146,9 +156,7 @@ export default function LibrarySpace({ home }: { home: string }) {
                   </div>
                   <div>
                     <span>{t("metric.files")}</span>
-                    <strong>
-                      {t("fileCount", { count: storage.files })}
-                    </strong>
+                    <strong>{t("fileCount", { count: storage.files })}</strong>
                   </div>
                 </div>
                 <div className="library-space-breakdown">
@@ -163,7 +171,11 @@ export default function LibrarySpace({ home }: { home: string }) {
                 </div>
               </>
             ) : (
-              <p className="library-space-summary">{t("checkingFiles")}</p>
+              <PendingNotice
+                label={t("checkingFiles")}
+                lines={3}
+                minHeight={130}
+              />
             )}
           </div>
 
@@ -177,14 +189,28 @@ export default function LibrarySpace({ home }: { home: string }) {
                 type="button"
                 className="settings-button"
                 disabled={busy}
+                aria-busy={busy && pendingAction === "cleanup"}
                 onClick={() =>
-                  void run(async () => {
-                    setPlan(
-                      await desktop.invoke<CleanupPlan>("library:cleanupPlan"),
-                    );
-                  })
+                  void run(
+                    async () => {
+                      setPlan(
+                        await desktop.invoke<CleanupPlan>(
+                          "library:cleanupPlan",
+                        ),
+                      );
+                    },
+                    true,
+                    "cleanup",
+                  )
                 }
               >
+                {busy && pendingAction === "cleanup" && (
+                  <Loader2
+                    size={13}
+                    className="studio-spin"
+                    aria-hidden="true"
+                  />
+                )}
                 {t("findCleanup")}
               </button>
             </div>
@@ -195,7 +221,9 @@ export default function LibrarySpace({ home }: { home: string }) {
               <div className="settings-row-text">
                 <h3>{t("checkIntegrityTitle")}</h3>
                 <p
-                  className={integrity?.ok ? "library-space-integrity-ok" : undefined}
+                  className={
+                    integrity?.ok ? "library-space-integrity-ok" : undefined
+                  }
                   role={integrity?.ok ? "status" : undefined}
                 >
                   {integrity?.ok
@@ -211,15 +239,29 @@ export default function LibrarySpace({ home }: { home: string }) {
                 type="button"
                 className="settings-button"
                 disabled={busy}
+                aria-busy={busy && pendingAction === "integrity"}
                 onClick={() =>
-                  void run(async () => {
-                    const next =
-                      await desktop.invoke<IntegrityResult>("library:integrity");
-                    setIntegrity(next);
-                    if (!next.ok) setIntegrityErrorOpen(true);
-                  }, false)
+                  void run(
+                    async () => {
+                      const next =
+                        await desktop.invoke<IntegrityResult>(
+                          "library:integrity",
+                        );
+                      setIntegrity(next);
+                      if (!next.ok) setIntegrityErrorOpen(true);
+                    },
+                    false,
+                    "integrity",
+                  )
                 }
               >
+                {busy && pendingAction === "integrity" && (
+                  <Loader2
+                    size={13}
+                    className="studio-spin"
+                    aria-hidden="true"
+                  />
+                )}
                 {t("checkIntegrity")}
               </button>
             </div>
@@ -404,57 +446,60 @@ export default function LibrarySpace({ home }: { home: string }) {
         </Dialog>
       )}
 
-      {integrityErrorOpen && integrity && !integrity.ok && integrityProblemKey && (
-        <Dialog
-          tone="danger"
-          title={t("checkIntegrityTitle")}
-          onClose={() => setIntegrityErrorOpen(false)}
-        >
-          <div className="studio-dialog-body studio-dialog-form">
-            <div className="library-space-integrity" role="alert">
-              <div className="library-space-integrity-head">
-                <CircleAlert size={16} aria-hidden="true" />
-                <p>{t(integrityProblemKey)}</p>
+      {integrityErrorOpen &&
+        integrity &&
+        !integrity.ok &&
+        integrityProblemKey && (
+          <Dialog
+            tone="danger"
+            title={t("checkIntegrityTitle")}
+            onClose={() => setIntegrityErrorOpen(false)}
+          >
+            <div className="studio-dialog-body studio-dialog-form">
+              <div className="library-space-integrity" role="alert">
+                <div className="library-space-integrity-head">
+                  <CircleAlert size={16} aria-hidden="true" />
+                  <p>{t(integrityProblemKey)}</p>
+                </div>
+                {integrity.message && <code>{integrity.message}</code>}
               </div>
-              {integrity.message && <code>{integrity.message}</code>}
+              <div className="studio-dialog-actions">
+                <button
+                  type="button"
+                  className="settings-button"
+                  onClick={() =>
+                    void desktop
+                      .invoke("library:reveal", { path: "." })
+                      .catch((reason) => setError(errorMessage(reason)))
+                  }
+                >
+                  {t("integrity.reveal")}
+                </button>
+                <button
+                  type="button"
+                  className="settings-button"
+                  onClick={() =>
+                    void desktop
+                      .invoke("clipboard:write", {
+                        text: `${t(integrityProblemKey)}\n${integrity.message}\n${home}\n${integrity.checkedAt}`,
+                      })
+                      .then(() => notify(t("integrity.copied")))
+                      .catch((reason) => setError(errorMessage(reason)))
+                  }
+                >
+                  {t("integrity.copy")}
+                </button>
+                <button
+                  type="button"
+                  className="settings-button settings-primary-button"
+                  onClick={() => setIntegrityErrorOpen(false)}
+                >
+                  {tc("done")}
+                </button>
+              </div>
             </div>
-            <div className="studio-dialog-actions">
-              <button
-                type="button"
-                className="settings-button"
-                onClick={() =>
-                  void desktop
-                    .invoke("library:reveal", { path: "." })
-                    .catch((reason) => setError(errorMessage(reason)))
-                }
-              >
-                {t("integrity.reveal")}
-              </button>
-              <button
-                type="button"
-                className="settings-button"
-                onClick={() =>
-                  void desktop
-                    .invoke("clipboard:write", {
-                      text: `${t(integrityProblemKey)}\n${integrity.message}\n${home}\n${integrity.checkedAt}`,
-                    })
-                    .then(() => notify(t("integrity.copied")))
-                    .catch((reason) => setError(errorMessage(reason)))
-                }
-              >
-                {t("integrity.copy")}
-              </button>
-              <button
-                type="button"
-                className="settings-button settings-primary-button"
-                onClick={() => setIntegrityErrorOpen(false)}
-              >
-                {tc("done")}
-              </button>
-            </div>
-          </div>
-        </Dialog>
-      )}
+          </Dialog>
+        )}
 
       {archiveOpen && (
         <Dialog

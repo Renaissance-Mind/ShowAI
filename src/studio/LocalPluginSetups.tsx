@@ -9,6 +9,7 @@ import type { PluginHosts } from "./usePluginHosts";
 import { useNotify } from "../problems/toast-context";
 import Dialog from "../ui/Dialog";
 import AgentBrandIcon from "./AgentBrandIcon";
+import { Loader2 } from "../ui/icons";
 import { SettingsPath } from "./SettingsPath";
 
 const hosts = [
@@ -188,8 +189,12 @@ export default function LocalPluginSetups({
                 }
                 type="button"
                 disabled={checking || !!pending}
+                aria-busy={checking || pending === host.id}
                 onClick={() => void setup(host, installer)}
               >
+                {(checking || pending === host.id) && (
+                  <Loader2 size={13} className="studio-spin" aria-hidden="true" />
+                )}
                 {t(
                   checking
                     ? "scanning"

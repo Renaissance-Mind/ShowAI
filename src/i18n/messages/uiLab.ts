@@ -3,6 +3,7 @@ export default defineMessages("uiLab", {
   "zh-CN": {
     title: "界面场景",
     settingsAcceptance: "设置界面",
+    settingsLoading: "设置等待动效",
     syncConnected: "已连接账号与冲突项目",
     syncLocalOnly: "仅本机存储模式",
     agentEmptyLocal: "无本地命令行工具",
@@ -89,6 +90,7 @@ export default defineMessages("uiLab", {
   en: {
     title: "UI scenes",
     settingsAcceptance: "Settings UI",
+    settingsLoading: "Settings loading states",
     syncConnected: "Connected accounts and conflict",
     syncLocalOnly: "Local-only storage",
     agentEmptyLocal: "No local CLI tools",

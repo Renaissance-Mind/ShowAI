@@ -83,6 +83,9 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
     Partial<Record<RemoteMcpProvider, string>>
   >(`remote-connections.tokens:${home ?? ""}`, {});
   const [busy, setBusy] = useState(false);
+  const [pendingAction, setPendingAction] = useState<
+    "refresh" | "start" | null
+  >(null);
   const [error, setError] = useState("");
   const [modal, setModal] = useState<"diagnostics" | "plugin" | null>(null);
   const [pluginLink, setPluginLink] = useState("");
@@ -134,7 +137,9 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
     : invalidPort
       ? "invalidPort"
       : undefined;
-  const availableAddress = state?.addresses.some((item) => item.address === config?.bindAddress);
+  const availableAddress = state?.addresses.some(
+    (item) => item.address === config?.bindAddress,
+  );
   const missingAddress = !!config?.bindAddress && !availableAddress;
   const valid =
     !!config &&
@@ -274,8 +279,12 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
     }
   }
 
-  async function run(operation: () => Promise<void>) {
+  async function run(
+    operation: () => Promise<void>,
+    pending?: "refresh" | "start",
+  ) {
     setBusy(true);
+    setPendingAction(pending ?? null);
     setError("");
     try {
       await operation();
@@ -283,6 +292,7 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
       setError(errorMessage(err));
     } finally {
       setBusy(false);
+      setPendingAction(null);
     }
   }
 
@@ -344,7 +354,7 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
       setDrafts((previous) => ({ ...previous, [provider]: value.config }));
       setTokens((previous) => ({ ...previous, [provider]: "" }));
       apply(value);
-    });
+    }, "start");
   }
 
   async function stop(provider: RemoteMcpProvider) {
@@ -493,9 +503,7 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
     })),
   );
 
-  const guideLines = selected
-    ? t(`guide.${selected}`).split("\n")
-    : [];
+  const guideLines = selected ? t(`guide.${selected}`).split("\n") : [];
 
   const step1Done = valid;
   const step2Done =
@@ -559,11 +567,7 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
 
               <div className="rm-topo-hub">
                 <span className="rm-topo-hub-icon" aria-hidden="true">
-                  <img
-                    src={appIconForTheme(theme)}
-                    alt=""
-                    draggable={false}
-                  />
+                  <img src={appIconForTheme(theme)} alt="" draggable={false} />
                 </span>
                 <strong>{t("topoHubTitle")}</strong>
                 <span className="rm-topo-hub-sub">MCP</span>
@@ -705,9 +709,7 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
                             </span>
                           </span>
                         </span>
-                        <span
-                          className={`rm-tag${lastCall ? " success" : ""}`}
-                        >
+                        <span className={`rm-tag${lastCall ? " success" : ""}`}>
                           {lastCall ? (
                             <Check size={12} aria-hidden="true" />
                           ) : (
@@ -967,9 +969,20 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
                               type="button"
                               aria-label={t("refresh")}
                               disabled={busy}
-                              onClick={() => void run(() => refresh(true))}
+                              aria-busy={busy && pendingAction === "refresh"}
+                              onClick={() =>
+                                void run(() => refresh(true), "refresh")
+                              }
                             >
-                              <RefreshCw size={16} />
+                              <RefreshCw
+                                size={16}
+                                className={
+                                  busy && pendingAction === "refresh"
+                                    ? "rm-spin"
+                                    : undefined
+                                }
+                                aria-hidden="true"
+                              />
                               {t("refresh")}
                             </button>
                           </div>
@@ -1112,7 +1125,11 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
                       {selected === "lan" &&
                         (missingAddress || !state.addresses.length) && (
                           <p className="settings-help" id={addressErrorId}>
-                            {t(state.addresses.length ? "addressUnavailable" : "recoverAddress")}
+                            {t(
+                              state.addresses.length
+                                ? "addressUnavailable"
+                                : "recoverAddress",
+                            )}
                           </p>
                         )}
                       {portError && (
@@ -1136,7 +1153,11 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
                 <div className="rm-step-body">
                   <h3 className="rm-step-title">{t("step2Title")}</h3>
                   <div
-                    className={config.access === "selected" ? "rm-step-content" : "rm-access-fields"}
+                    className={
+                      config.access === "selected"
+                        ? "rm-step-content"
+                        : "rm-access-fields"
+                    }
                   >
                     <div className="rm-field">
                       <label>{t("scope")}</label>
@@ -1285,9 +1306,18 @@ export default function RemoteMcpSettings({ home }: { home?: string }) {
                             className="rm-button primary"
                             type="button"
                             disabled={busy || !valid}
+                            aria-busy={busy && pendingAction === "start"}
                             onClick={() => void start()}
                           >
-                            <Power size={15} />
+                            {busy && pendingAction === "start" ? (
+                              <RefreshCw
+                                size={15}
+                                className="rm-spin"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Power size={15} aria-hidden="true" />
+                            )}
                             {t(
                               state.phase === "error" ||
                                 (state.reachable === false &&

@@ -9,6 +9,7 @@ import pluginMessages from "../../i18n/messages/pluginInstall";
 import remoteMessages from "../../i18n/messages/remoteConnections";
 import feedbackMessages from "../../i18n/messages/feedback";
 import commonMessages from "../../i18n/messages/common";
+import mcpSettingsMessages from "../../i18n/messages/mcpSettings";
 import type { SettingsSection } from "../../studio/Settings";
 import { messages } from "../messages";
 import type {
@@ -35,6 +36,7 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
   const rm = messages(remoteMessages, locale);
   const fb = messages(feedbackMessages, locale);
   const tc = messages(commonMessages, locale);
+  const mc = messages(mcpSettingsMessages, locale);
 
   const selector = (value: string): UiTarget => ({ selector: value });
   const sidebar: UiTarget = selector(".settings-category-sidebar");
@@ -59,20 +61,20 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
 
   const openSettings = async ({ ui }: SceneContext) => {
     await ui.click(button(u("settings")));
-    await ui.expect(selector('.studio-settings[data-settings-section="general"]'));
+    await ui.expect(
+      selector('.studio-settings[data-settings-section="general"]'),
+    );
   };
 
-  const openSection =
-    (id: SettingsSection) =>
-    async (ctx: SceneContext) => {
-      await openSettings(ctx);
-      if (id !== "general") {
-        await ctx.ui.click(button(s(`section.${id}`), sidebar));
-        await ctx.ui.expect(
-          selector(`.studio-settings[data-settings-section="${id}"]`),
-        );
-      }
-    };
+  const openSection = (id: SettingsSection) => async (ctx: SceneContext) => {
+    await openSettings(ctx);
+    if (id !== "general") {
+      await ctx.ui.click(button(s(`section.${id}`), sidebar));
+      await ctx.ui.expect(
+        selector(`.studio-settings[data-settings-section="${id}"]`),
+      );
+    }
+  };
 
   const zeroDetailsCheck: SceneStep = {
     id: "no-details",
@@ -90,7 +92,9 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
     screen: "general",
     screenTitle: s("section.general"),
     scene: "overview",
-    matches: [{ target: selector('.studio-settings[data-settings-section="general"]') }],
+    matches: [
+      { target: selector('.studio-settings[data-settings-section="general"]') },
+    ],
     enter: openSection("general"),
     checks: [zeroDetailsCheck],
     actions: [
@@ -141,9 +145,7 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
     screenTitle: lib("findCleanupTitle"),
     scene: "overview",
     priority: 10,
-    matches: [
-      { target: { role: "dialog", name: lib("findCleanupTitle") } },
-    ],
+    matches: [{ target: { role: "dialog", name: lib("findCleanupTitle") } }],
     enter: async (ctx) => {
       await openSection("storage")(ctx);
       await ctx.ui.click(button(lib("findCleanup")));
@@ -187,7 +189,11 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
     screenTitle: s("section.appearance"),
     scene: "overview",
     matches: [
-      { target: selector('.studio-settings[data-settings-section="appearance"]') },
+      {
+        target: selector(
+          '.studio-settings[data-settings-section="appearance"]',
+        ),
+      },
     ],
     enter: openSection("appearance"),
     checks: [zeroDetailsCheck],
@@ -274,12 +280,7 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
         button(af("manageAccount")),
         "sync.account",
       ),
-      action(
-        "re-sign-in",
-        af("signIn"),
-        button(af("signIn")),
-        "sync.login",
-      ),
+      action("re-sign-in", af("signIn"), button(af("signIn")), "sync.login"),
       nav("projects", "projects.connected"),
     ],
   });
@@ -564,7 +565,11 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
     ],
     enter: async (ctx) => {
       await openSection("plugins")(ctx);
-      await ctx.ui.expect(selector('[data-host="cursor-ide"] .plugin-host-actions button:not(:disabled)'));
+      await ctx.ui.expect(
+        selector(
+          '[data-host="cursor-ide"] .plugin-host-actions button:not(:disabled)',
+        ),
+      );
     },
     checks: [zeroDetailsCheck],
     actions: [
@@ -624,9 +629,7 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
       );
     },
     checks: [zeroDetailsCheck],
-    actions: [
-      action("back", rm("back"), button(rm("back")), "remote"),
-    ],
+    actions: [action("back", rm("back"), button(rm("back")), "remote")],
   });
 
   nodes.push({
@@ -688,12 +691,7 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
         role: "textbox",
         name: fb("report.summary"),
       }),
-      action(
-        "back",
-        fb("report.back"),
-        button(fb("report.back")),
-        "about",
-      ),
+      action("back", fb("report.back"), button(fb("report.back")), "about"),
     ],
   });
 
@@ -784,16 +782,29 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
                 role: "searchbox",
                 name: s("searchSettings"),
               };
-              const result = selector(".settings-search-results > button");
               await ui.fill(search, lib("fullArchive"));
-              await ui.click(result);
+              await ui.click(
+                button(
+                  `${lib("fullArchive")} ${s("section.storage")}`,
+                  selector(".settings-search-results"),
+                ),
+              );
               await ui.expect(
-                selector('.studio-settings[data-settings-section="storage"] #settings-backup-title'),
+                selector(
+                  '.studio-settings[data-settings-section="storage"] #settings-backup-title',
+                ),
               );
               await ui.fill(search, s("keyboardShortcuts"));
-              await ui.click(result);
+              await ui.click(
+                button(
+                  s("section.shortcuts"),
+                  selector(".settings-search-results"),
+                ),
+              );
               await ui.expect(
-                selector('.studio-settings[data-settings-section="shortcuts"] .settings-shortcuts-grid'),
+                selector(
+                  '.studio-settings[data-settings-section="shortcuts"] .settings-shortcuts-grid',
+                ),
               );
             },
           },
@@ -833,6 +844,219 @@ export function settingsAcceptance(locale: Locale = "zh-CN"): {
             run: async ({ ui }) => {
               await ui.click(button(s("section.about"), sidebar));
               await ui.expect(selector(".feedback-about"));
+            },
+          },
+        ],
+      },
+      {
+        id: "loading",
+        title: u("settingsLoading"),
+        description: u("simulated"),
+        fixture: "settings",
+        layout: { dialogPadding: 14, primaryContrast: 4.5 },
+        prepare: openSettings,
+        steps: [
+          {
+            id: "plugin-install-pending",
+            title: pl("installing"),
+            run: async (ctx) => {
+              await ctx.ui.click(button(s("section.plugins"), sidebar));
+              await ctx.ui.expect(
+                selector('[data-host="deepseek"] .settings-primary-button'),
+              );
+              await ctx.event("loading.hold", { action: "plugins:install" });
+              await ctx.ui.click(
+                selector('[data-host="deepseek"] .settings-primary-button'),
+              );
+              await ctx.ui.expect(
+                selector(
+                  '[data-host="deepseek"] button[aria-busy="true"] .studio-spin',
+                ),
+              );
+            },
+          },
+          {
+            id: "plugin-install-complete",
+            title: pl("success"),
+            run: async (ctx) => {
+              await ctx.event("loading.release", { action: "plugins:install" });
+              await ctx.ui.expect(
+                selector('[data-host="deepseek"] button[aria-busy="true"]'),
+                "hidden",
+              );
+            },
+          },
+          {
+            id: "agent-rescan-pending",
+            title: ag("rescan"),
+            run: async (ctx) => {
+              await ctx.event("agent.localMode");
+              await ctx.ui.click(button(s("section.agent"), sidebar));
+              await ctx.ui.expect(button(ag("rescan")));
+              await ctx.event("loading.hold", { action: "agent:scan" });
+              await ctx.ui.click(button(ag("rescan")));
+              await ctx.ui.expect(
+                selector(
+                  '.agent-subblock-header button[aria-busy="true"] .studio-spin',
+                ),
+              );
+            },
+          },
+          {
+            id: "agent-rescan-complete",
+            title: ag("availability.passed"),
+            run: async (ctx) => {
+              await ctx.event("loading.release", { action: "agent:scan" });
+              await ctx.ui.expect(
+                selector('.agent-subblock-header button[aria-busy="true"]'),
+                "hidden",
+              );
+            },
+          },
+          {
+            id: "mcp-refresh-pending",
+            title: mc("check"),
+            run: async (ctx) => {
+              await ctx.ui.click(button(s("section.mcp"), sidebar));
+              await ctx.ui.expect(selector(".mcp-history"));
+              await ctx.ui.expect(
+                selector(".mcp-history .showai-pending"),
+                "hidden",
+              );
+              await ctx.event("loading.hold", { action: "mcp:settings" });
+              await ctx.event("loading.hold", { action: "mcp:callHistory" });
+              await ctx.ui.click(button(mc("check")));
+              await ctx.ui.expect(
+                selector(
+                  '[aria-labelledby="settings-mcp-status"] button[aria-busy="true"] .studio-spin',
+                ),
+              );
+              await ctx.ui.expect(selector(".mcp-history .showai-pending"));
+              await ctx.ui.expect(
+                selector(".mcp-history .showai-pending-bar:nth-child(2)"),
+              );
+            },
+          },
+          {
+            id: "mcp-refresh-complete",
+            title: mc("ready"),
+            run: async (ctx) => {
+              await ctx.event("loading.release", { action: "mcp:settings" });
+              await ctx.event("loading.release", { action: "mcp:callHistory" });
+              await ctx.ui.expect(
+                selector(".mcp-history .showai-pending"),
+                "hidden",
+              );
+            },
+          },
+          {
+            id: "invite-preview-pending",
+            title: sy("viewInvite"),
+            run: async (ctx) => {
+              await ctx.ui.click(button(s("section.projects"), sidebar));
+              await ctx.ui.click(button(af("invitationTitle")));
+              await ctx.event("loading.hold", { action: "sync:previewInvite" });
+              await ctx.ui.fill(
+                { role: "textbox", name: sy("inviteLinkLabel") },
+                "https://showai.example/invite/demo",
+              );
+              await ctx.ui.click(button(sy("viewInvite")));
+              await ctx.ui.expect(
+                selector(
+                  '.sync-inline-field button[aria-busy="true"] .studio-spin',
+                ),
+              );
+            },
+          },
+          {
+            id: "invite-preview-complete",
+            title: af("invitationTitle"),
+            run: async (ctx) => {
+              await ctx.event("loading.release", {
+                action: "sync:previewInvite",
+              });
+              await ctx.ui.expect(selector(".sync-invitation"));
+            },
+          },
+          {
+            id: "remote-refresh-pending",
+            title: rm("refresh"),
+            run: async (ctx) => {
+              await ctx.ui.click(button(s("section.remote"), sidebar));
+              await ctx.ui.click(button(rm("configure", { name: rm("lan") })));
+              await ctx.ui.expect(button(rm("refresh")));
+              await ctx.event("loading.hold", { action: "remoteMcp:status" });
+              await ctx.ui.click(button(rm("refresh")));
+              await ctx.ui.expect(
+                selector('.rm-button[aria-busy="true"] .rm-spin'),
+              );
+            },
+          },
+          {
+            id: "remote-refresh-complete",
+            title: rm("on"),
+            run: async (ctx) => {
+              await ctx.event("loading.release", {
+                action: "remoteMcp:status",
+              });
+              await ctx.ui.expect(
+                selector('.rm-button[aria-busy="true"]'),
+                "hidden",
+              );
+            },
+          },
+          {
+            id: "library-cleanup-pending",
+            title: lib("findCleanup"),
+            run: async (ctx) => {
+              await ctx.ui.click(button(s("section.storage"), sidebar));
+              await ctx.ui.expect(selector(".library-space-metrics"));
+              await ctx.event("loading.hold", {
+                action: "library:cleanupPlan",
+              });
+              await ctx.ui.click(button(lib("findCleanup")));
+              await ctx.ui.expect(
+                selector(
+                  '.library-space button[aria-busy="true"] .studio-spin',
+                ),
+              );
+            },
+          },
+          {
+            id: "library-cleanup-complete",
+            title: lib("findCleanupTitle"),
+            run: async (ctx) => {
+              await ctx.event("loading.release", {
+                action: "library:cleanupPlan",
+              });
+              await ctx.ui.expect({
+                role: "dialog",
+                name: lib("findCleanupTitle"),
+              });
+              await ctx.ui.click(button(lib("dismissCleanupPlan")));
+            },
+          },
+          {
+            id: "library-integrity-pending",
+            title: lib("checkIntegrity"),
+            run: async (ctx) => {
+              await ctx.event("loading.hold", { action: "library:integrity" });
+              await ctx.ui.click(button(lib("checkIntegrity")));
+              await ctx.ui.expect(
+                selector(
+                  '.library-space button[aria-busy="true"] .studio-spin',
+                ),
+              );
+            },
+          },
+          {
+            id: "library-integrity-complete",
+            title: lib("checkIntegrityTitle"),
+            run: async (ctx) => {
+              await ctx.event("loading.release", {
+                action: "library:integrity",
+              });
+              await ctx.ui.expect(selector(".library-space-integrity-ok"));
             },
           },
         ],

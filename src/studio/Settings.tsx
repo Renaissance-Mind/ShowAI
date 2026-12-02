@@ -575,6 +575,7 @@ export function SettingsPanel({
                   copyLabel={t("copyLibraryPath")}
                   copiedLabel={t("directoryCopied")}
                   disabled={!info}
+                  pending={!info}
                   onCopy={onCopyHome}
                 />
               </div>

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { remoteConnectionFixture } from "./fixtures/remote-connection";
+import { settingsFixture } from "./fixtures/settings";
 import { uiFeatures, uiScene } from "./registry";
 import { comparePng, runUiScenes } from "./runner";
 import type { RemoteMcpConfig } from "../remote-mcp/types";
@@ -63,6 +64,33 @@ test("every registered scene has stable unique checkpoints in both locales", () 
   }
   expect(uiScene("workbench", "create-project").fixture).toBe("none");
   expect(() => uiScene("unknown", "overview")).toThrow("Unknown UI scene");
+});
+
+test("settings fixture releases held operations and disposal never leaves a pending call", async () => {
+  const fixture = settingsFixture(
+    "/tmp/showai-settings-loading-test",
+    [],
+    false,
+  );
+  await fixture.event("loading.hold", { action: "plugins:install" });
+  let completed = false;
+  const install = fixture
+    .invoke("plugins:install", { host: "deepseek" })
+    .then(() => {
+      completed = true;
+    });
+  await Promise.resolve();
+  expect(completed).toBe(false);
+  expect(fixture.inspect().heldActions).toEqual(["plugins:install"]);
+  await fixture.event("loading.release", { action: "plugins:install" });
+  await install;
+  expect(completed).toBe(true);
+  expect(fixture.inspect().heldActions).toEqual([]);
+
+  await fixture.event("loading.hold", { action: "mcp:settings" });
+  const reading = fixture.invoke("mcp:settings", {});
+  fixture.close();
+  await expect(reading).resolves.toMatchObject({ recording: true });
 });
 
 test("LAN keys require a running service, register a client, and revoke its access", async () => {
