@@ -28,7 +28,7 @@ ChatGPT 网页从云端连接，需要公网地址。在客户端步骤选择 Ch
 能够配置 MCP 的 Agent 可以使用「设置 → 远程 MCP」为当前连接生成的「复制接入提示词」。Tailscale 私网的「设备授权」模式要求 Agent 所在设备能访问对应的 tailnet。Grok Bot 按提示词添加 Command / stdio 连接「ShowAI 私网直连」，在 Grok 的 Tailscale 设备上运行其中的 mcp-remote 命令，访问同一个私网 HTTPS 地址。核对已有连接时同时匹配地址与传输方式。其他支持远程 HTTP 的客户端直接注册 Streamable HTTP，认证字段留空。ShowAI 向用户显示由 Tailscale 核实的设备和所属账号，用户在 App 允许一次，同一设备上的 Agent 共用所选项目权限。「客户端」可撤销整台设备的权限。Agent 等待批准后使用同一连接实际调用 projects_list。
 
 - 先问「运行 Grok Bot 连接器的设备，与运行 ShowAI 的电脑在同一个 Tailscale 私网吗？」以实际运行连接器的设备为准。若两种网络都可用，让用户选择私网或公网。
-- **同一 tailnet**：在两端登录同一 tailnet，确认访问规则允许连接，并启用 MagicDNS 和 HTTPS。在 ShowAI「设置 → 远程 MCP → 局域网与私网 → Tailscale 私网」开启 Serve，选择「设备授权」，复制接入提示词。在 Grok Bot 的 Add MCP server 中使用 **Command / stdio**，填提示词给出的 `mcp-remote` 命令；支持直接 HTTP 的入口也可填私网 HTTPS 地址。由用户在 ShowAI 批准核实过的 Tailscale 设备。选择私网 OAuth 时按 App 给出的 OAuth 配置操作。
+- **同一 tailnet**：在两端登录同一 tailnet，确认访问规则允许连接，并启用 MagicDNS 和 HTTPS。在 ShowAI「设置 → 远程 MCP → 局域网与私网 → Tailscale 私网」选择「设备授权」并开启连接。原端口被占用时，ShowAI 会自动换用可用端口。复制当前连接的接入提示词。在 Grok Bot 的 Add MCP server 中使用 **Command / stdio**，填提示词给出的 `mcp-remote` 命令；支持直接 HTTP 的入口也可填私网 HTTPS 地址。由用户在 ShowAI 批准核实过的 Tailscale 设备。选择私网 OAuth 时，ShowAI 会启动 Tailscale Serve，按 App 给出的 OAuth 配置操作。
 - **公网**：请用户在 ShowAI 开启一个公网 HTTPS 入口并复制地址。若 Grok 的 MCP 设置支持 HTTP 和 OAuth，填入该地址并完成授权；只有 Command / stdio 时，用 `npx -y mcp-remote@0.16.6 <公网HTTPS地址/mcp> --transport http-only` 连接。OAuth 需要在能接收该桥接进程回调的设备上完成。若回调失败，指出需要支持该回调的客户端。私网可用时可选设备授权；用户已明确只能走公网时继续处理公网 OAuth。
 
 ### 其他 Agent

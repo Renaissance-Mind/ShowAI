@@ -63,7 +63,7 @@ export class RemoteMcpConnections {
               ? this.options.directory
               : join(this.options.directory, "connections", provider),
           toolsDirectory: join(this.options.directory, "tools"),
-          reserveHttpsPort: (existing, preferred) => {
+          reserveHttpsPort: (existing, tailscaleProvider, preferred) => {
             const ports = Object.fromEntries(
               [...this.reservations]
                 .filter(([key]) => key !== provider)
@@ -71,6 +71,7 @@ export class RemoteMcpConnections {
             );
             const port = tailscalePort(
               { ...existing, TCP: { ...existing.TCP, ...ports } },
+              tailscaleProvider,
               preferred,
             );
             this.reservations.set(provider, port);

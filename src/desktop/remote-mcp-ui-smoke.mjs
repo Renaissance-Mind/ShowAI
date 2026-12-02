@@ -383,10 +383,61 @@ try {
   }
 
   await button("配置Tailscale 私网").click();
-  await page
-    .getByRole("combobox", { name: "HTTPS 端口", exact: true })
-    .waitFor();
+  const privatePort = page.getByRole("spinbutton", {
+    name: "HTTPS 端口",
+    exact: true,
+  });
+  assert.equal(await privatePort.inputValue(), "8443");
+  await privatePort.fill("65536");
+  assert.equal(await privatePort.getAttribute("aria-invalid"), "true");
+  assert.ok(await button("保存配置").isDisabled());
+  await privatePort.fill("18443");
+  await button("保存配置").click();
+  await page.waitForFunction(
+    async () =>
+      (
+        await window.showai.invoke("remoteMcp:status", {
+          provider: "tailscale-private",
+        })
+      ).config.httpsPort === 18443,
+  );
+  await privatePort.fill("");
+  assert.equal(await privatePort.getAttribute("aria-invalid"), "false");
+  if (process.env.SHOWAI_TEST_TAILNET_DEVICE) {
+    await button("开启连接").click();
+    await page
+      .locator('.rm-client-area[data-client-view="setup"]')
+      .waitFor({ timeout: 90000 });
+    const connected = await status("tailscale-private");
+    assert.equal(connected.phase, "running", connected.error);
+    assert.ok(connected.reachable);
+    assert.equal(
+      Number(new URL(connected.url).port || 443),
+      connected.config.httpsPort,
+    );
+    assert.equal((await fetch(new URL("/health", connected.url))).status, 200);
+    result.privateHttpsPort = connected.config.httpsPort;
+    await page.evaluate(() =>
+      window.showai.invoke("remoteMcp:stop", { provider: "tailscale-private" }),
+    );
+    result.checks.push(
+      "private Tailscale connected using the selected port and served HTTPS",
+    );
+  }
   await shot("tailscale-private-setup");
+  await button("返回连接列表").click();
+  await button("配置Tailscale 公网").click();
+  const publicPort = page.getByRole("combobox", {
+    name: "HTTPS 端口",
+    exact: true,
+  });
+  await publicPort.click();
+  assert.deepEqual(await page.getByRole("option").allTextContents(), [
+    "443",
+    "8443",
+    "10000",
+  ]);
+  await page.keyboard.press("Escape");
   await button("返回连接列表").click();
   await button("配置Cloudflare 自有域名").click();
   await page.getByRole("link", { name: "Cloudflare 控制台" }).waitFor();
