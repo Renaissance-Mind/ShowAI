@@ -3,24 +3,22 @@ import { ownSourceValue } from "../../surface/source-runtime";
 import { isTextPointerTarget } from "../../surface/text-selection";
 import { clearWidgetSelection } from "./widget-selection";
 import { ImageContent } from "./ImageContent";
-import { richTextStyle } from "../../document/rich-text.mjs";
 import { mathHtml } from "../../document/markdown-math.mjs";
 import { installNoteBubbles } from "../blocks/note-bubble";
 import {
   useCallback,
-  useEffect,
+  useLayoutEffect,
   useRef,
-  useState,
   useContext,
   type PointerEvent,
   type MouseEvent,
 } from "react";
 import {
-  NodeViewContent,
   NodeViewWrapper,
   useEditorState,
   type NodeViewProps,
 } from "@tiptap/react";
+import type { ContainerControlsProps } from "./container-node-view";
 import { ChevronRight } from "../../ui/icons";
 import { TextSelection } from "@tiptap/pm/state";
 import { MAX_STEPS, StepperBar, stepTitle } from "./Stepper";
@@ -117,113 +115,109 @@ export function WidgetView({
 const icons = ["💡", "🌱", "📌", "✨", "⚠️", "🔎"];
 const tones = ["sage", "sand", "blue", "rose"];
 
-export function CalloutView({ node, updateAttributes, editor }: NodeViewProps) {
+export function CalloutControls({
+  node,
+  updateAttributes,
+  editor,
+}: ContainerControlsProps) {
   const t = useTranslator(messages);
   const editable = useEditorState({
     editor,
     selector: ({ editor: current }) => current.isEditable,
   });
   return (
-    <NodeViewWrapper
-      style={richTextStyle(node.attrs.componentStyle)}
-      className={`document-callout tone-${node.attrs.tone}`}
-      data-block-id={node.attrs.id ?? undefined}
-    >
-      <div className="callout-decoration" contentEditable={false}>
+    <>
+      <button
+        className="callout-icon"
+        disabled={!editable}
+        title={t("callout.changeIcon")}
+        aria-label={t("callout.changeIconLabel")}
+        onClick={() =>
+          updateAttributes({
+            icon: icons[(icons.indexOf(node.attrs.icon) + 1) % icons.length],
+          })
+        }
+      >
+        {node.attrs.icon}
+      </button>
+      {editable && (
         <button
-          className="callout-icon"
-          disabled={!editable}
-          title={t("callout.changeIcon")}
-          aria-label={t("callout.changeIconLabel")}
+          className="callout-color"
+          title={t("callout.changeColor")}
+          aria-label={t("callout.changeColorLabel")}
           onClick={() =>
             updateAttributes({
-              icon: icons[(icons.indexOf(node.attrs.icon) + 1) % icons.length],
+              tone: tones[(tones.indexOf(node.attrs.tone) + 1) % tones.length],
             })
           }
-        >
-          {node.attrs.icon}
-        </button>
-        {editable && (
-          <button
-            className="callout-color"
-            title={t("callout.changeColor")}
-            aria-label={t("callout.changeColorLabel")}
-            onClick={() =>
-              updateAttributes({
-                tone: tones[
-                  (tones.indexOf(node.attrs.tone) + 1) % tones.length
-                ],
-              })
-            }
-          />
-        )}
-      </div>
-      <div>
-        {node.attrs.title && <strong>{node.attrs.title}</strong>}
-        <NodeViewContent className="callout-content" />
-      </div>
-    </NodeViewWrapper>
+        />
+      )}
+    </>
   );
 }
 
-export function ToggleView({ node, updateAttributes, editor }: NodeViewProps) {
+export function ToggleControls({
+  node,
+  updateAttributes,
+  editor,
+  wrapper,
+  body,
+}: ContainerControlsProps) {
   const t = useTranslator(messages);
   const editable = useEditorState({
     editor,
     selector: ({ editor: current }) => current.isEditable,
   });
-  const [editingOpen, setOpen] = useState(Boolean(node.attrs.open));
-  useEffect(() => setOpen(Boolean(node.attrs.open)), [node.attrs.open]);
   const [readingOpen, setReadingOpen] = useReaderState(
     "open",
     Boolean(node.attrs.open),
-    { block: node.attrs.id ?? null, accept: (value) => typeof value === "boolean" },
+    {
+      block: node.attrs.id ?? null,
+      accept: (value) => typeof value === "boolean",
+    },
   );
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef(wrapper);
   const found = useFindTarget(ref);
-  const open = !!found || (editable ? editingOpen : readingOpen);
+  const open = !!found || (editable ? Boolean(node.attrs.open) : readingOpen);
+  useLayoutEffect(() => {
+    wrapper.classList.toggle("is-open", open);
+    body.hidden = !open;
+  }, [wrapper, body, open]);
   return (
-    <NodeViewWrapper
-      ref={ref}
-      style={richTextStyle(node.attrs.componentStyle)}
-      className={`document-toggle${open ? " is-open" : ""}`}
-      data-block-id={node.attrs.id ?? undefined}
-    >
-      <div className="toggle-heading" contentEditable={false}>
-        <button
-          aria-label={open ? t("toggle.collapse") : t("toggle.expand")}
-          aria-expanded={open}
-          onClick={() => {
-            const next = !open;
-            if (found) setFindTarget(null);
-            if (!editor.isEditable) return setReadingOpen(next);
-            setOpen(next);
-            if (next !== node.attrs.open) updateAttributes({ open: next });
-          }}
-        >
-          <ChevronRight size={16} />
-        </button>
-        {editable ? (
-          <input
-            aria-label={t("toggle.titleLabel")}
-            value={node.attrs.title}
-            onChange={(event) =>
-              updateAttributes({ title: event.target.value })
-            }
-            placeholder={t("toggle.titlePlaceholder")}
-          />
-        ) : (
-          <span>{node.attrs.title}</span>
-        )}
-      </div>
-      <div className="toggle-body" hidden={!open}>
-        <NodeViewContent />
-      </div>
-    </NodeViewWrapper>
+    <>
+      <button
+        aria-label={open ? t("toggle.collapse") : t("toggle.expand")}
+        aria-expanded={open}
+        onClick={() => {
+          const next = !open;
+          if (found) setFindTarget(null);
+          if (!editor.isEditable) return setReadingOpen(next);
+          if (next !== node.attrs.open) updateAttributes({ open: next });
+        }}
+      >
+        <ChevronRight size={16} />
+      </button>
+      {editable ? (
+        <input
+          aria-label={t("toggle.titleLabel")}
+          value={node.attrs.title}
+          onChange={(event) => updateAttributes({ title: event.target.value })}
+          placeholder={t("toggle.titlePlaceholder")}
+        />
+      ) : (
+        <span>{node.attrs.title}</span>
+      )}
+    </>
   );
 }
 
-export function StepperView({ node, editor, getPos }: NodeViewProps) {
+export function StepperControls({
+  node,
+  editor,
+  getPos,
+  wrapper,
+  body,
+}: ContainerControlsProps) {
   const t = useTranslator(messages);
   const editable = useEditorState({
     editor,
@@ -234,9 +228,15 @@ export function StepperView({ node, editor, getPos }: NodeViewProps) {
     accept: Number.isInteger,
   });
   const count = node.childCount;
-  const ref = useRef<HTMLDivElement>(null);
-  const found = useFindStep(ref, ":scope > .stepper-steps > [data-node-view-content-react] > [data-step]");
+  const ref = useRef(wrapper);
+  const found = useFindStep(
+    ref,
+    ":scope > .stepper-steps > [data-node-view-content-react] > [data-step]",
+  );
   const current = Math.min(found >= 0 ? found : active, count - 1);
+  useLayoutEffect(() => {
+    body.dataset.active = String(current);
+  }, [body, current]);
   const titles = Array.from({ length: count }, (_, index) =>
     stepTitle(node.child(index).attrs.title, index),
   );
@@ -250,25 +250,27 @@ export function StepperView({ node, editor, getPos }: NodeViewProps) {
     for (let k = 0; k < index; k += 1) pos += node.child(k).nodeSize;
     return pos;
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     const follow = () => {
       const pos = getPos();
-      const stepper =
-        typeof pos === "number" ? editor.state.doc.nodeAt(pos) : null;
-      if (!stepper || stepper.type.name !== "stepper") return;
+      if (typeof pos !== "number") return;
+      const stepper = editor.state.doc.nodeAt(pos);
+      if (stepper?.type.name !== "stepper") return;
       const { from } = editor.state.selection;
-      if (from <= pos! || from >= pos! + stepper.nodeSize) return;
-      let edge = pos! + 1;
+      if (from <= pos || from >= pos + stepper.nodeSize) return;
+      let edge = pos + 1;
       for (let k = 0; k < stepper.childCount; k += 1) {
         edge += stepper.child(k).nodeSize;
         if (from < edge) return setActive(k);
       }
     };
+    // A transaction can place the caret before EditorContent commits these controls.
+    if (editor.isEditable && editor.isFocused) follow();
     editor.on("selectionUpdate", follow);
     return () => {
       editor.off("selectionUpdate", follow);
     };
-  }, [editor, getPos]);
+  }, [editor, getPos, setActive]);
   const edit = (change: (tr: typeof editor.state.tr) => number) => {
     const { tr } = editor.state;
     const next = change(tr);
@@ -320,16 +322,15 @@ export function StepperView({ node, editor, getPos }: NodeViewProps) {
       return target;
     });
   return (
-    <NodeViewWrapper
-      style={richTextStyle(node.attrs.componentStyle)}
-      className="document-stepper"
-      ref={ref}
-      data-block-id={node.attrs.id ?? undefined}
-    >
-      <StepperBar titles={titles} active={current} onSelect={(step) => {
-        if (found >= 0) setFindTarget(null);
-        setActive(step);
-      }} />
+    <>
+      <StepperBar
+        titles={titles}
+        active={current}
+        onSelect={(step) => {
+          if (found >= 0) setFindTarget(null);
+          setActive(step);
+        }}
+      />
       {editable && (
         <div className="stepper-edit" contentEditable={false}>
           <input
@@ -376,8 +377,7 @@ export function StepperView({ node, editor, getPos }: NodeViewProps) {
           </button>
         </div>
       )}
-      <NodeViewContent className="stepper-steps" data-active={current} />
-    </NodeViewWrapper>
+    </>
   );
 }
 
