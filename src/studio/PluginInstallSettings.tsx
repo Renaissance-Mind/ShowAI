@@ -9,7 +9,7 @@ import messages from "../i18n/messages/pluginInstall";
 import onboardingMessages from "../i18n/messages/onboarding";
 import settingsMessages from "../i18n/messages/settings";
 import { PendingNotice } from "../ui/PendingNotice";
-import { CircleAlert, FolderOpen, RefreshCw } from "../ui/icons";
+import { CircleAlert, FolderOpen, Loader2, RefreshCw } from "../ui/icons";
 import Dialog from "../ui/Dialog";
 import { desktop, errorMessage } from "../host/bridge";
 import {
@@ -31,7 +31,8 @@ import type { Onboarding } from "./sample-project";
 import "./agent-settings.css";
 
 export function DshInstallFeedback({
-  message, bundlePath,
+  message,
+  bundlePath,
 }: {
   message: string;
   bundlePath?: string;
@@ -40,17 +41,21 @@ export function DshInstallFeedback({
   const notify = useNotify();
   return (
     <div role="status">
-      <p className="plugin-host-state" data-tone="warn">{message}</p>
+      <p className="plugin-host-state" data-tone="warn">
+        {message}
+      </p>
       {bundlePath && (
         <SettingsPath
           value={bundlePath}
           copyLabel={t("copyPath")}
           copiedLabel={t("copied")}
           onCopy={() =>
-            desktop.invoke("clipboard:write", { text: bundlePath }).catch((reason) => {
-              notify(errorMessage(reason), { kind: "warning" });
-              return false;
-            })
+            desktop
+              .invoke("clipboard:write", { text: bundlePath })
+              .catch((reason) => {
+                notify(errorMessage(reason), { kind: "warning" });
+                return false;
+              })
           }
         />
       )}
@@ -202,10 +207,12 @@ const RUNTIME_FAILURES = new Set([
 export function RuntimeRegistration({
   runtime,
   busy,
+  pending = busy,
   onRepair,
 }: {
   runtime: RuntimeRegistrationStatus;
   busy: boolean;
+  pending?: boolean;
   onRepair: () => void;
 }) {
   const t = useTranslator(messages);
@@ -240,9 +247,13 @@ export function RuntimeRegistration({
         type="button"
         className="settings-button settings-primary-button"
         disabled={busy}
+        aria-busy={pending}
         onClick={onRepair}
       >
-        {busy ? t("runtime.repairing") : t("runtime.repair")}
+        {pending && (
+          <Loader2 size={13} className="studio-spin" aria-hidden="true" />
+        )}
+        {pending ? t("runtime.repairing") : t("runtime.repair")}
       </button>
     </div>
   );
@@ -295,7 +306,11 @@ function ManualPath({
             setChoosing(true);
             void desktop
               .invoke<string | null>("plugins:choosePath", {
-                path: path.trim() || host.manualPath || host.executable || undefined,
+                path:
+                  path.trim() ||
+                  host.manualPath ||
+                  host.executable ||
+                  undefined,
               })
               .then(
                 (chosen) => {
@@ -434,7 +449,10 @@ function resolveHostError(host: PluginInstallation): {
   );
 }
 
-export default function PluginInstallSettings({ home, plugins }: {
+export default function PluginInstallSettings({
+  home,
+  plugins,
+}: {
   home: string;
   plugins: PluginHosts;
 }) {
@@ -458,6 +476,7 @@ export default function PluginInstallSettings({ home, plugins }: {
     setPath,
   } = plugins;
   const [batch, setBatch] = useState<PluginBatchResult | null>(null);
+  const [retrying, setRetrying] = useState<PluginHost | null>(null);
   const [manualHost, setManualHost] = useState<PluginHost | null>(null);
   const installed = hosts.filter(
     (host) =>
@@ -480,27 +499,29 @@ export default function PluginInstallSettings({ home, plugins }: {
     const state = verify.states.get(host.host);
     const status = hostStatus(t, host, home, state, reason);
     const failed = state?.kind === "failed" ? state : undefined;
-    const updateFailure = batch?.failed.find(
-      (item) => item.host === host.host,
-    );
+    const updateFailure = batch?.failed.find((item) => item.host === host.host);
     const confirmed =
       (state?.kind === "connected" || state?.kind === "called") &&
       Date.parse(state.at) >= (installedAt[host.host] ?? 0);
     const automatic =
       receipt?.host === host.host ? receipt.dsh?.automatic : undefined;
-    const issue = host.executable && !host.error
-      ? dshInstallIssue(host.dsh, automatic)
-      : undefined;
+    const issue =
+      host.executable && !host.error
+        ? dshInstallIssue(host.dsh, automatic)
+        : undefined;
     const hostErr = resolveHostError(host);
     const canManual = !host.executable || (host.dsh && automatic === "manual");
     const actionKey = pluginActionLabel(host, home);
+    const hostBusy = busy === host.host || retrying === host.host;
     return (
       <div
         className="settings-row plugin-host"
         key={host.host}
         data-host={host.host}
       >
-        <AgentBrandIcon brand={host.host === "deepseek" ? "deepseek-harness" : host.host} />
+        <AgentBrandIcon
+          brand={host.host === "deepseek" ? "deepseek-harness" : host.host}
+        />
         <div className="settings-row-text">
           <h3>
             {pluginHostNames[host.host]}
@@ -513,7 +534,9 @@ export default function PluginInstallSettings({ home, plugins }: {
           {issue ? (
             <DshInstallFeedback {...issue} />
           ) : (
-            <p className="plugin-host-state" data-tone={status.tone}>{status.text}</p>
+            <p className="plugin-host-state" data-tone={status.tone}>
+              {status.text}
+            </p>
           )}
           {restart.has(host.host) && !confirmed && (
             <p className="plugin-host-next" role="status">
@@ -522,7 +545,9 @@ export default function PluginInstallSettings({ home, plugins }: {
           )}
           {failed?.detail && (
             <section className="plugin-verify-detail">
-              <h4 className="settings-section-heading">{tv("verify.details")}</h4>
+              <h4 className="settings-section-heading">
+                {tv("verify.details")}
+              </h4>
               <pre className="plugin-install-details">
                 {failed.code}: {failed.detail}
               </pre>
@@ -559,25 +584,32 @@ export default function PluginInstallSettings({ home, plugins }: {
               type="button"
               className="settings-button"
               disabled={!!busy}
-              onClick={() =>
-                void updateAll([host.host]).then((result) =>
-                  setBatch((previous) => ({
-                    updated: [
-                      ...(previous?.updated ?? []).filter(
-                        (item) => item !== host.host,
-                      ),
-                      ...result.updated,
-                    ],
-                    failed: [
-                      ...(previous?.failed ?? []).filter(
-                        (item) => item.host !== host.host,
-                      ),
-                      ...result.failed,
-                    ],
-                  })),
-                )
-              }
+              aria-busy={retrying === host.host}
+              onClick={() => {
+                setRetrying(host.host);
+                void updateAll([host.host])
+                  .then((result) =>
+                    setBatch((previous) => ({
+                      updated: [
+                        ...(previous?.updated ?? []).filter(
+                          (item) => item !== host.host,
+                        ),
+                        ...result.updated,
+                      ],
+                      failed: [
+                        ...(previous?.failed ?? []).filter(
+                          (item) => item.host !== host.host,
+                        ),
+                        ...result.failed,
+                      ],
+                    })),
+                  )
+                  .finally(() => setRetrying(null));
+              }}
             >
+              {retrying === host.host && (
+                <Loader2 size={13} className="studio-spin" aria-hidden="true" />
+              )}
               {t("retryHost")}
             </button>
           ) : host.error ? (
@@ -585,8 +617,12 @@ export default function PluginInstallSettings({ home, plugins }: {
               type="button"
               className="settings-button"
               disabled={!!busy}
+              aria-busy={hostBusy}
               onClick={() => void refreshHost(host.host)}
             >
+              {hostBusy && (
+                <Loader2 size={13} className="studio-spin" aria-hidden="true" />
+              )}
               {t("rescanHost", { host: pluginHostNames[host.host] })}
             </button>
           ) : failed ? (
@@ -594,6 +630,7 @@ export default function PluginInstallSettings({ home, plugins }: {
               type="button"
               className="settings-button"
               disabled={!!busy}
+              aria-busy={hostBusy}
               onClick={() => {
                 setBatch(null);
                 void install(host.host, {
@@ -601,7 +638,12 @@ export default function PluginInstallSettings({ home, plugins }: {
                 });
               }}
             >
-              {busy === host.host ? tv("verify.repairing") : tv("verify.repair")}
+              {hostBusy && (
+                <Loader2 size={13} className="studio-spin" aria-hidden="true" />
+              )}
+              {busy === host.host
+                ? tv("verify.repairing")
+                : tv("verify.repair")}
             </button>
           ) : (
             !pluginActionBlocked(host) && (
@@ -609,11 +651,19 @@ export default function PluginInstallSettings({ home, plugins }: {
                 type="button"
                 className={`settings-button${actionKey === "install" || actionKey === "update" ? " settings-primary-button" : ""}`}
                 disabled={!!busy}
+                aria-busy={hostBusy}
                 onClick={() => {
                   setBatch(null);
                   void install(host.host);
                 }}
               >
+                {hostBusy && (
+                  <Loader2
+                    size={13}
+                    className="studio-spin"
+                    aria-hidden="true"
+                  />
+                )}
                 {busy === host.host ? t("installing") : t(actionKey)}
               </button>
             )
@@ -637,6 +687,7 @@ export default function PluginInstallSettings({ home, plugins }: {
               type="button"
               className="settings-button settings-primary-button"
               disabled={!!busy}
+              aria-busy={busy === "all" && !retrying}
               onClick={() => {
                 setBatch(null);
                 void updateAll(outdated.map((host) => host.host)).then(
@@ -644,6 +695,9 @@ export default function PluginInstallSettings({ home, plugins }: {
                 );
               }}
             >
+              {busy === "all" && !retrying && (
+                <Loader2 size={13} className="studio-spin" aria-hidden="true" />
+              )}
               {busy === "all" ? t("updatingAll") : t("updateAll")}
             </button>
           )}
@@ -651,9 +705,14 @@ export default function PluginInstallSettings({ home, plugins }: {
             type="button"
             className="settings-button"
             disabled={!!busy}
+            aria-busy={busy === "scan"}
             onClick={() => void refresh()}
           >
-            <RefreshCw size={13} aria-hidden="true" />
+            <RefreshCw
+              size={13}
+              className={busy === "scan" ? "studio-spin" : undefined}
+              aria-hidden="true"
+            />
             {busy === "scan" ? t("scanning") : t("refresh")}
           </button>
         </div>

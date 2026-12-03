@@ -109,6 +109,7 @@ export default function WorkRecordsSettings() {
             copyLabel={t("copyDirectory")}
             copiedLabel={t("directoryCopied")}
             disabled={!location || busy}
+            pending={!location}
             onCopy={() =>
               location
                 ? desktop

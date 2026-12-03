@@ -13,6 +13,7 @@ import {
   CircleAlert,
   Cloud,
   Folder,
+  Loader2,
   Plus,
 } from "../ui/icons";
 import { desktop, errorCode, errorMessage } from "../host/bridge";
@@ -112,6 +113,9 @@ export default function SyncSettings({
   const [status, setStatus] = useState<Status | null>(null),
     [localProjects, setLocalProjects] = useState<ProjectSummary[]>([]);
   const [busy, setBusy] = useState(false),
+    [pendingAction, setPendingAction] = useState<
+      "invite" | "join" | "upload" | null
+    >(null),
     [error, setError] = useState("");
   const notify = useNotify();
   const [loadFailure, setLoadFailure] = useState("");
@@ -343,7 +347,10 @@ export default function SyncSettings({
     }
   }, [panel, busy]);
 
-  async function run(action: () => Promise<unknown>) {
+  async function run(
+    action: () => Promise<unknown>,
+    pending?: "invite" | "join" | "upload",
+  ) {
     const active = document.activeElement;
     if (!panel && active instanceof HTMLElement && active !== document.body)
       panelTrigger.current = active;
@@ -352,13 +359,18 @@ export default function SyncSettings({
         ? active
         : null;
     setBusy(true);
+    setPendingAction(pending ?? null);
     setError("");
     try {
       await action();
       await refresh();
       return true;
     } catch (error) {
-      if (managedAccountId && !showConnect && errorCode(error) === "UNAUTHORIZED") {
+      if (
+        managedAccountId &&
+        !showConnect &&
+        errorCode(error) === "UNAUTHORIZED"
+      ) {
         await refresh().catch((reason) => reportFailure(errorMessage(reason)));
         return false;
       }
@@ -368,6 +380,7 @@ export default function SyncSettings({
       return false;
     } finally {
       setBusy(false);
+      setPendingAction(null);
     }
   }
 
@@ -559,8 +572,8 @@ export default function SyncSettings({
   const activeConnections = status.connections.filter(
     (connection) => !connection.signedOut,
   );
-  const federatedAccounts = activeConnections.filter(
-    (item) => item.capabilities?.includes("account-federation-v1"),
+  const federatedAccounts = activeConnections.filter((item) =>
+    item.capabilities?.includes("account-federation-v1"),
   );
   const showAccountBindings =
     federatedAccounts.some((item) => !item.sessionExpired) &&
@@ -691,9 +704,18 @@ export default function SyncSettings({
           {managedAccount.sessionExpired && (
             <div className="settings-callout" data-tone="warn">
               <span>{f("sessionRejected")}</span>
-              <button type="button" className="settings-button" onClick={() =>
-                openConnect({ url: managedAccount.url, account: managedAccount.user.name })
-              }>{f("signIn")}</button>
+              <button
+                type="button"
+                className="settings-button"
+                onClick={() =>
+                  openConnect({
+                    url: managedAccount.url,
+                    account: managedAccount.user.name,
+                  })
+                }
+              >
+                {f("signIn")}
+              </button>
             </div>
           )}
           <SyncAccountPanel
@@ -735,7 +757,7 @@ export default function SyncSettings({
                 className="sync-inline-field"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  void run(previewInvite);
+                  void run(previewInvite, "invite");
                 }}
               >
                 <label className="sync-field">
@@ -757,7 +779,15 @@ export default function SyncSettings({
                   type="submit"
                   className="settings-button settings-primary-button"
                   disabled={busy}
+                  aria-busy={busy && pendingAction === "invite"}
                 >
+                  {busy && pendingAction === "invite" && (
+                    <Loader2
+                      size={13}
+                      className="studio-spin"
+                      aria-hidden="true"
+                    />
+                  )}
                   {t("viewInvite")}
                 </button>
               </form>
@@ -782,9 +812,7 @@ export default function SyncSettings({
                     <span>
                       {preview.serverName} · {preview.url}
                     </span>
-                    <span>
-                      {t("joinAsRole", { role: role(preview.role) })}
-                    </span>
+                    <span>{t("joinAsRole", { role: role(preview.role) })}</span>
                   </div>
                   {invitedServer?.length ? (
                     <div className="sync-invitation-actions">
@@ -805,6 +833,7 @@ export default function SyncSettings({
                         type="button"
                         className="settings-button settings-primary-button"
                         disabled={busy || !server}
+                        aria-busy={busy && pendingAction === "join"}
                         onClick={() =>
                           void run(async () => {
                             if (preview.joined) {
@@ -814,9 +843,16 @@ export default function SyncSettings({
                               setShowJoin(false);
                               localStorage.removeItem(pendingInviteKey);
                             } else await acceptInvite(server);
-                          })
+                          }, "join")
                         }
                       >
+                        {busy && pendingAction === "join" && (
+                          <Loader2
+                            size={13}
+                            className="studio-spin"
+                            aria-hidden="true"
+                          />
+                        )}
                         {preview.joined
                           ? f("openProject")
                           : invitedServer.length > 1
@@ -859,7 +895,12 @@ export default function SyncSettings({
               syncedCount={projectsOn(connection.id)}
               manageId={`${viewId}-manage-account-${connection.id}`}
               refresh={refresh}
-              onSignIn={() => openConnect({ url: connection.url, account: connection.user.name })}
+              onSignIn={() =>
+                openConnect({
+                  url: connection.url,
+                  account: connection.user.name,
+                })
+              }
               onProjects={() => {
                 setProjectFilter(connection.id);
                 switchView("projects");
@@ -960,7 +1001,10 @@ export default function SyncSettings({
           );
         })()
       ) : (
-        <section className="sync-projects-view" aria-label={f("projects.title")}>
+        <section
+          className="sync-projects-view"
+          aria-label={f("projects.title")}
+        >
           {activeConnections.length === 0 ? (
             <div className="settings-callout sync-local-banner">
               <Cloud size={16} aria-hidden="true" />
@@ -1108,7 +1152,11 @@ export default function SyncSettings({
               </p>
             )}
             {busy && (
-              <p className="settings-help" role="status">
+              <p
+                className="settings-help settings-loading-inline"
+                role="status"
+              >
+                <Loader2 size={13} className="studio-spin" aria-hidden="true" />
                 {t("processing")}
               </p>
             )}
@@ -1149,7 +1197,7 @@ export default function SyncSettings({
                           );
                         }
                         setUploadProject(null);
-                      });
+                      }, "upload");
                     }}
                   >
                     <label className="sync-field">
@@ -1179,7 +1227,15 @@ export default function SyncSettings({
                       <button
                         className="settings-button sync-primary"
                         disabled={busy || !uploadTarget}
+                        aria-busy={busy && pendingAction === "upload"}
                       >
+                        {busy && pendingAction === "upload" && (
+                          <Loader2
+                            size={13}
+                            className="studio-spin"
+                            aria-hidden="true"
+                          />
+                        )}
                         {uploadProject.intent === "share"
                           ? f("uploadShare")
                           : f("enableSync")}

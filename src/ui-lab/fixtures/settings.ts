@@ -6,7 +6,10 @@ import type {
   LocalAgent,
   ModelSource,
 } from "../../agent-host/types";
-import { APP_UPDATE_RESTART_DELAY_MS, type AppUpdateState } from "../../host/protocol";
+import {
+  APP_UPDATE_RESTART_DELAY_MS,
+  type AppUpdateState,
+} from "../../host/protocol";
 import type {
   PluginHost,
   PluginInstallation,
@@ -22,6 +25,8 @@ export function settingsFixture(
 ): SceneFixture {
   const remote = remoteConnectionFixture(projects, automatic);
   const copy = <T>(value: T): T => structuredClone(value);
+  const holds = new Map<string, Promise<void>>();
+  const releases = new Map<string, () => void>();
 
   let syncConnected = false;
   let defaultConnectionId: string | null = "conn-cloud";
@@ -284,6 +289,10 @@ export function settingsFixture(
     "agent:source",
     "agent:removeSource",
     "agent:models",
+    "mcp:settings",
+    "mcp:callHistory",
+    "library:cleanupPlan",
+    "library:integrity",
     "appUpdate:state",
     "appUpdate:check",
     "appUpdate:download",
@@ -311,6 +320,7 @@ export function settingsFixture(
   return {
     actions,
     async invoke(action, args) {
+      await holds.get(action);
       if (remote.actions.has(action)) return remote.invoke(action, args);
       switch (action) {
         case "plugins:status":
@@ -437,6 +447,29 @@ export function settingsFixture(
             { id: "gpt-5.2-mini", name: "GPT-5.2 Mini" },
             { id: "deepseek-chat", name: "DeepSeek Chat" },
           ];
+        case "mcp:settings":
+          return {
+            directory: join(home, "logs/mcp"),
+            retentionDays: 30,
+            recording: true,
+          };
+        case "mcp:callHistory":
+          return { records: [] };
+        case "library:cleanupPlan":
+          return {
+            format: "showai-cleanup-plan",
+            version: 1,
+            id: "cleanup-ui-lab",
+            libraryId: "library-ui-lab",
+            revision: null,
+            createdAt: "2026-11-21T07:00:00.000Z",
+            bytes: 0,
+            files: [],
+            protectedDrafts: 0,
+            protectedConflicts: 0,
+          };
+        case "library:integrity":
+          return { ok: true, checkedAt: "2026-11-21T07:00:00.000Z" };
 
         case "appUpdate:state":
           return copy(appUpdate);
@@ -456,14 +489,25 @@ export function settingsFixture(
             phase: "ready",
             version: appUpdate.version ?? "0.12.1",
             installMode: args.mode === "restart" ? "restart" : "onQuit",
-            restartAt: args.mode === "restart" ? Date.now() + APP_UPDATE_RESTART_DELAY_MS : undefined,
+            restartAt:
+              args.mode === "restart"
+                ? Date.now() + APP_UPDATE_RESTART_DELAY_MS
+                : undefined,
           };
           return copy(appUpdate);
         case "appUpdate:defer":
-          appUpdate = { ...appUpdate, restartAt: undefined, installMode: "onQuit" };
+          appUpdate = {
+            ...appUpdate,
+            restartAt: undefined,
+            installMode: "onQuit",
+          };
           return copy(appUpdate);
         case "appUpdate:install":
-          appUpdate = { ...appUpdate, phase: "installing", restartAt: undefined };
+          appUpdate = {
+            ...appUpdate,
+            phase: "installing",
+            restartAt: undefined,
+          };
           return copy(appUpdate);
 
         case "sync:status":
@@ -612,6 +656,26 @@ export function settingsFixture(
       }
     },
     async event(name, input) {
+      if (name === "loading.hold") {
+        const action = String(input.action);
+        if (!holds.has(action))
+          holds.set(
+            action,
+            new Promise<void>((resolve) => releases.set(action, resolve)),
+          );
+        return;
+      }
+      if (name === "loading.release") {
+        const action = String(input.action);
+        releases.get(action)?.();
+        releases.delete(action);
+        holds.delete(action);
+        return;
+      }
+      if (name === "agent.localMode") {
+        agentSettings = { ...agentSettings, mode: "local" };
+        return;
+      }
       if (name === "sync.connected") {
         syncConnected = true;
         conflictResolved = false;
@@ -648,11 +712,16 @@ export function settingsFixture(
         syncConnected,
         conflictResolved,
         localAgentsInstalled: localAgents.some((agent) => !!agent.path),
-        pluginUpdates: hosts.filter((host) => host.installed && host.current === false)
-          .length,
+        pluginUpdates: hosts.filter(
+          (host) => host.installed && host.current === false,
+        ).length,
+        heldActions: [...holds.keys()],
       };
     },
     close() {
+      for (const release of releases.values()) release();
+      releases.clear();
+      holds.clear();
       remote.close();
     },
   };

@@ -356,9 +356,16 @@ export default function ProjectManager({
     downloading: boolean,
   ): "ok" | "warn" | "error" | undefined {
     if (downloading) return "warn";
-    if (row.binding?.status === "conflict" || row.binding?.status === "save-failed")
+    if (
+      row.binding?.status === "conflict" ||
+      row.binding?.status === "save-failed"
+    )
       return "error";
-    if (row.connection?.signedOut || row.binding?.status === "offline" || row.binding?.status === "revoked")
+    if (
+      row.connection?.signedOut ||
+      row.binding?.status === "offline" ||
+      row.binding?.status === "revoked"
+    )
       return "warn";
     if (row.binding && !row.binding.paused && row.binding.status === "synced")
       return "ok";
@@ -539,10 +546,7 @@ export default function ProjectManager({
                       {row.connection?.name ?? f("localLocation")}
                     </td>
                     <td className="sync-manager-state">
-                      <span
-                        className="settings-badge"
-                        data-tone={tone}
-                      >
+                      <span className="settings-badge" data-tone={tone}>
                         {downloading ? (
                           <Loader2 size={13} className="sync-spin" />
                         ) : !row.local ? (
@@ -634,7 +638,13 @@ export default function ProjectManager({
           </table>
         ) : (
           <div className="sync-empty">
-            <p>
+            <p
+              className={loading ? "settings-loading-inline" : undefined}
+              role={loading ? "status" : undefined}
+            >
+              {loading && (
+                <Loader2 size={15} className="sync-spin" aria-hidden="true" />
+              )}
               {loading
                 ? t("readingProjects")
                 : query
