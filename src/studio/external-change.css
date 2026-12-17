@@ -29,10 +29,10 @@
 
 .external-change-notice {
   position: absolute;
-  top: 44px;
+  top: 10px;
   left: 50%;
   translate: -50% 0;
-  z-index: 110;
+  z-index: 40;
   box-sizing: border-box;
   display: flex;
   align-items: center;

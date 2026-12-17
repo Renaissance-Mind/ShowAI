@@ -710,17 +710,6 @@ export default function Studio() {
                 hidden
                 aria-hidden="true"
               />
-              <StudioNotices
-                feedback={feedback}
-                library={library}
-                route={route}
-                dialogs={dialogs}
-                directory={directory}
-                router={router}
-                pageActions={pageActions}
-                page={page}
-                externalChange={externalChange}
-              />
               <WorkspaceSplit
                 split={split}
                 visible={splitVisible}
@@ -742,6 +731,19 @@ export default function Studio() {
                     sessions={page.sessions}
                     tabId={workspace.activeId}
                     readOnly={syncReadOnly}
+                  />
+                }
+                notices={
+                  <StudioNotices
+                    feedback={feedback}
+                    library={library}
+                    route={route}
+                    dialogs={dialogs}
+                    directory={directory}
+                    router={router}
+                    pageActions={pageActions}
+                    page={page}
+                    externalChange={externalChange}
                   />
                 }
                 findBar={find.request && findKey && (
@@ -895,12 +897,18 @@ export default function Studio() {
             void navigate("settings").catch(report);
           }}
         />
-        <ToastViewport toasts={toasts.toasts} onDismiss={toasts.dismiss} />
-        <ExportReceipt
-          feedback={feedback}
-          library={library}
-          pageActions={pageActions}
-        />
+        <ToastViewport
+          toasts={toasts.toasts}
+          onDismiss={toasts.dismiss}
+          onPause={toasts.pause}
+          onResume={toasts.resume}
+        >
+          <ExportReceipt
+            feedback={feedback}
+            library={library}
+            pageActions={pageActions}
+          />
+        </ToastViewport>
         <StudioMenus
           feedback={feedback}
           library={library}

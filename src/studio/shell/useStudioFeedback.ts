@@ -9,11 +9,13 @@ import { useTranslator } from "../../i18n/react";
 import navigationMessages from "../../i18n/messages/navigation";
 import studioMessages from "../../i18n/messages/studio";
 import { DraftHeld } from "./types";
+import { useNoticeCenter } from "./useNoticeCenter";
 
 export function useStudioFeedback() {
   const t = useTranslator(studioMessages);
   const tn = useTranslator(navigationMessages);
   const toasts = useToasts();
+  const noticeCenter = useNoticeCenter();
   const { show: showToast, clear: clearToasts } = toasts;
   const setNotice = useCallback(
     (message: string, options?: ToastOptions) => {
@@ -49,6 +51,7 @@ export function useStudioFeedback() {
   };
   return {
     toasts,
+    noticeCenter,
     setNotice,
     problemQueue,
     notifyWithUndo,

@@ -31,6 +31,7 @@ export default function WorkspaceSplit({
   secondaryAddress,
   primaryTitle,
   findBar,
+  notices,
   focusedPane,
   primary,
   secondary,
@@ -46,6 +47,7 @@ export default function WorkspaceSplit({
   secondaryAddress: ReactNode;
   primaryTitle: string;
   findBar?: ReactNode;
+  notices?: ReactNode;
   focusedPane: Pane;
   primary: ReactNode;
   secondary: ReactNode;
@@ -174,6 +176,7 @@ export default function WorkspaceSplit({
         data-workspace-split-target={dropEnabled ? "" : undefined}
         data-side={shown?.side}
       >
+        {notices}
         <div
           className="studio-split-primary"
           data-focused={shown && focusedPane === "primary" ? "" : undefined}

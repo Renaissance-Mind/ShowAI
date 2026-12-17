@@ -98,17 +98,48 @@ export interface ToastOptions {
 }
 
 const DEFAULT_DURATION = 5000;
+const RESUME_MIN_DURATION = 2000;
 const MAX_TOASTS = 3;
 
 export function useToasts() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const next = useRef(0);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const schedules = useRef(
+    new Map<number, { remaining: number; startedAt: number | null }>(),
+  );
   const dismiss = useCallback((id: number) => {
     clearTimeout(timers.current.get(id));
     timers.current.delete(id);
+    schedules.current.delete(id);
     setToasts((current) => current.filter((item) => item.id !== id));
   }, []);
+  const pause = useCallback((id: number) => {
+    const entry = schedules.current.get(id);
+    if (!entry || entry.startedAt === null) return;
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    const elapsed = Date.now() - entry.startedAt;
+    schedules.current.set(id, {
+      remaining: Math.max(RESUME_MIN_DURATION, entry.remaining - elapsed),
+      startedAt: null,
+    });
+  }, []);
+  const resume = useCallback(
+    (id: number) => {
+      const entry = schedules.current.get(id);
+      if (!entry || entry.startedAt !== null) return;
+      schedules.current.set(id, {
+        remaining: entry.remaining,
+        startedAt: Date.now(),
+      });
+      timers.current.set(
+        id,
+        setTimeout(() => dismiss(id), entry.remaining),
+      );
+    },
+    [dismiss],
+  );
   const show = useCallback(
     (message: string, options: ToastOptions = {}) => {
       const kind = options.kind ?? "success";
@@ -119,6 +150,7 @@ export function useToasts() {
           if (!kept.includes(item)) {
             clearTimeout(timers.current.get(item.id));
             timers.current.delete(item.id);
+            schedules.current.delete(item.id);
           }
         return [
           ...kept,
@@ -133,11 +165,16 @@ export function useToasts() {
       });
       const duration =
         options.duration ?? (kind === "warning" ? undefined : DEFAULT_DURATION);
-      if (duration !== undefined)
+      if (duration !== undefined) {
+        schedules.current.set(id, {
+          remaining: duration,
+          startedAt: Date.now(),
+        });
         timers.current.set(
           id,
           setTimeout(() => dismiss(id), duration),
         );
+      }
       return id;
     },
     [dismiss],
@@ -149,6 +186,7 @@ export function useToasts() {
         if (!kept.includes(item)) {
           clearTimeout(timers.current.get(item.id));
           timers.current.delete(item.id);
+          schedules.current.delete(item.id);
         }
       return kept;
     });
@@ -159,5 +197,5 @@ export function useToasts() {
       for (const timer of pending.values()) clearTimeout(timer);
     };
   }, []);
-  return { toasts, show, dismiss, clear };
+  return { toasts, show, dismiss, pause, resume, clear };
 }

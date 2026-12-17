@@ -5,6 +5,7 @@ import { useTranslator } from "../i18n/react";
 import pageSessionMessages from "../i18n/messages/pageSession";
 import studioMessages from "../i18n/messages/studio";
 import commonMessages from "../i18n/messages/common";
+import errorMessages from "../i18n/messages/errors";
 import type { PageSessions } from "./page-sessions";
 import type { PageSession, SaveStatus } from "./page-session";
 import Dialog from "../ui/Dialog";
@@ -22,6 +23,7 @@ export function SaveFailureBanner({
   onReveal,
   onLocateLargest,
   onDiscard,
+  onDismiss,
 }: {
   state: SaveFailureState;
   platform?: string;
@@ -31,10 +33,12 @@ export function SaveFailureBanner({
   onReveal?: (path: string) => void;
   onLocateLargest?: () => void;
   onDiscard: () => void;
+  onDismiss?: () => void;
   "data-priority"?: number;
 }) {
   const t = useTranslator(pageSessionMessages);
   const ts = useTranslator(studioMessages);
+  const te = useTranslator(errorMessages);
   const failure = describeSaveFailure(state);
   const handlers: Record<string, ProblemAction | undefined> = {
     retry: { label: ts("retrySave"), onSelect: onRetry },
@@ -65,7 +69,10 @@ export function SaveFailureBanner({
       <ProblemNotice
         problem={failure.problem}
         level="banner"
+        category={te("category.save")}
         details={false}
+        onDismiss={onDismiss}
+        dismissLabel={te("hideNotice")}
         actions={failure.offers.flatMap((offer) =>
           handlers[offer] ? [handlers[offer]!] : [],
         )}
@@ -74,13 +81,32 @@ export function SaveFailureBanner({
   );
 }
 
-export function focusSaveBanner() {
+let saveBannerOpener: (() => void) | null = null;
+
+export function registerSaveBannerOpener(opener: (() => void) | null) {
+  saveBannerOpener = opener;
+  return () => {
+    if (saveBannerOpener === opener) saveBannerOpener = null;
+  };
+}
+
+function focusMountedSaveBanner() {
   const banner =
     document.getElementById(SAVE_BANNER_ID) ??
     document.querySelector<HTMLElement>(".studio-save-conflict");
   if (!banner) return false;
   banner.scrollIntoView({ block: "nearest" });
   banner.focus({ preventScroll: true });
+  return true;
+}
+
+export function focusSaveBanner() {
+  if (focusMountedSaveBanner()) return true;
+  if (!saveBannerOpener) return false;
+  saveBannerOpener();
+  requestAnimationFrame(() => {
+    focusMountedSaveBanner();
+  });
   return true;
 }
 

@@ -14,11 +14,15 @@ export {
 } from "./describe";
 export {
   ProblemNotice,
+  NoticeCard,
   NoticeStack,
   ToastViewport,
+  ToneIcon,
   arrangeProblemActions,
   bindProblemActions,
   problemReportText,
+  type NoticeCardProps,
+  type NoticeStackProps,
   type ProblemAction,
   type ProblemLevel,
   type ProblemNoticeProps,

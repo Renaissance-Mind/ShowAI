@@ -232,7 +232,7 @@ export function useLibraryRows({
 export type LibraryRows = ReturnType<typeof useLibraryRows>;
 
 export function StudioSidebar({
-  feedback: { report, action },
+  feedback: { report, action, noticeCenter },
   library,
   route,
   catalog,
@@ -426,6 +426,7 @@ export function StudioSidebar({
                 setDismissedUnreadable((current) =>
                   current.filter((directory) => directory !== item.directory),
                 );
+                noticeCenter.open(`unreadable:${item.directory}`);
                 requestAnimationFrame(() =>
                   document
                     .getElementById(`unreadable-${item.directory}`)

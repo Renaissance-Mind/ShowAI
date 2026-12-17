@@ -8,7 +8,9 @@ import {
   ArrowUpRight,
   Blocks,
   Check,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   FileDiff,
   FolderOpen,
   History,
@@ -22,6 +24,7 @@ import {
   Undo2,
   Upload,
 } from "../../ui/icons";
+import { ToneIcon } from "../../problems";
 import type {
   CatalogReadOptions,
   CompiledComponent,
@@ -63,6 +66,11 @@ import type { StudioRouter } from "./useStudioRouter";
 import type { PageActions } from "./usePageActions";
 import type { LibraryMoves } from "./useLibraryMoves";
 import type { StudioWorkbench } from "./useStudioWorkspace";
+import { STUDIO_NOTICE_CENTER_ID } from "./StudioNotices";
+import {
+  collectStudioNoticeMeta,
+  computeNoticeVisibility,
+} from "./useNoticeCenter";
 import {
   operation,
   type AssistantControl,
@@ -71,7 +79,7 @@ import {
 } from "./types";
 
 export function StudioTopbar({
-  feedback: { report, action, draftHeld },
+  feedback: { report, action, draftHeld, problemQueue, noticeCenter },
   library,
   route,
   catalog,
@@ -85,16 +93,7 @@ export function StudioTopbar({
     exportSiteButton,
     setExportMenu,
   },
-  directory: {
-    syncReadOnly,
-    selectedMarker,
-    pages,
-    project,
-    currentFolder,
-    visibleEntries,
-    pageSelection,
-    breadcrumbFolders,
-  },
+  directory,
   router: {
     settleOpenPage,
     openProject,
@@ -169,6 +168,29 @@ export function StudioTopbar({
     selectedRef,
   } = route;
   const singlePage = view === "page" && capabilities.singlePage;
+  const {
+    syncReadOnly,
+    selectedMarker,
+    pages,
+    project,
+    currentFolder,
+    visibleEntries,
+    pageSelection,
+    breadcrumbFolders,
+  } = directory;
+  const noticeVisibility = computeNoticeVisibility(
+    collectStudioNoticeMeta({
+      problems: problemQueue.problems,
+      library,
+      route,
+      directory,
+      page,
+    }),
+    noticeCenter,
+  );
+  const noticeTriggerLabel = noticeVisibility.shown
+    ? t("noticeTriggerOpen", { count: noticeVisibility.total })
+    : t("noticeTriggerClosed", { count: noticeVisibility.total });
   const codexPage = singlePage && codexWorkbench()?.mode === "thread";
   const t3Page = window.__SHOWAI_LOCAL__?.t3Page === true;
   const {
@@ -538,6 +560,27 @@ export function StudioTopbar({
               }
             />
           </label>
+        )}
+        {noticeVisibility.total > 0 && (
+          <button
+            type="button"
+            className={`studio-notice-trigger tone-${noticeVisibility.tone}${noticeVisibility.shown ? " is-open" : ""}`}
+            aria-label={noticeTriggerLabel}
+            title={noticeTriggerLabel}
+            aria-expanded={noticeVisibility.shown}
+            aria-controls={STUDIO_NOTICE_CENTER_ID}
+            onClick={() => noticeCenter.toggle(noticeVisibility.shown)}
+          >
+            <ToneIcon tone={noticeVisibility.tone} size={14} />
+            <span>
+              {noticeVisibility.total > 99 ? "99+" : noticeVisibility.total}
+            </span>
+            {noticeVisibility.shown ? (
+              <ChevronUp size={12} aria-hidden="true" />
+            ) : (
+              <ChevronDown size={12} aria-hidden="true" />
+            )}
+          </button>
         )}
         {externalChangesAvailable && externalChangeCount > 0 && (
           <button
